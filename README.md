@@ -77,3 +77,5 @@ By the end of the project, we aim to have:
 # Team 
 Two Students :
 Salma Kattabi and Gao Quanleyi
+
+Movie ingestion, labeling and Airflow setup: [Movie pipeline](README_movies.md).

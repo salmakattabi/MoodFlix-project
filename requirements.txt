@@ -1,2 +1,3 @@
+# 历史导入脚本用 pymongo 写入 MongoDB，用 python-dotenv 读取本机数据库配置。
 pymongo>=4.10,<5
 python-dotenv>=1,<2

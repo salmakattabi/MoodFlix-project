@@ -4,6 +4,7 @@ import csv
 import gzip
 import json
 import os
+from itertools import islice
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -50,25 +51,21 @@ def main():
 
     # Validate selected rows before writing to MongoDB.
     opener = gzip.open if args.csv.suffix == '.gz' else open
-    movies = []
+    movies = {}
     with opener(args.csv, 'rt', encoding='utf-8-sig', newline='') as stream:
         reader = csv.DictReader(stream)
         if reader.fieldnames != COLUMNS:
             raise ValueError(f'Unexpected CSV columns: {reader.fieldnames}')
-        seen = set()
-        for row in reader:
-            if args.limit and len(movies) >= args.limit:
-                break
+        for row in islice(reader, args.limit or None):
             movie = convert(row)
-            if movie['tmdb_id'] in seen:
+            if movie['tmdb_id'] in movies:
                 raise ValueError(f"Duplicate source ID: {movie['tmdb_id']}")
-            seen.add(movie['tmdb_id'])
-            movies.append(movie)
+            movies[movie['tmdb_id']] = movie
+    movies = list(movies.values())
 
     with MongoClient('mongodb://127.0.0.1:27019', username=user,
                      password=password, authSource='admin',
                      serverSelectionTimeoutMS=5000) as client:
-        client.admin.command('ping')
         db = client['lyonflix']
         collection = db['movies']
         collection.create_index('tmdb_id', unique=True)
@@ -83,6 +80,7 @@ def main():
             inserted += result.upserted_count
             matched += result.matched_count
             modified += result.modified_count
+        # Verify only imported fields; existing labels may also be present.
         verified = 0
         for start in range(0, len(movies), 1000):
             expected = {m['tmdb_id']: m for m in movies[start:start + 1000]}
