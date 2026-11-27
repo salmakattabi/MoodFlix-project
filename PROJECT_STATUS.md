@@ -23,3 +23,7 @@
 3. 确定推荐请求来源和排序规则。可先用固定示例请求跑三种模式并保存结果，再用 dbt 生成事实表。观看、到访和评分需要反馈来源。生成维度表本身不会产生推荐记录。
 4. 用 dbt 声明模型依赖并补齐 Gold。将 dbt build 接到 Airflow 入库之后。验证空库初始化、三路汇合、同日重跑、事实表关联和按请求查询推荐结果。
 5. 对照[老师的 Project 2 文档](project2-insa.pdf)验收：至少两个数据源、参数化采集、管道内质量检查、幂等重跑；Gold 至少一个事实模型、三个维度模型、一个测试和一份 YAML 文档。提交 GitHub 完整代码和 README，含运行说明、Airflow/dbt DAG 图及 Project 1 分析 SQL 的实际结果。报告最多五页，写明相对 Project 1 的改动、每名成员的贡献比例和 LLM 聊天链接。[Project 1 要求](project1-lyon.pdf)
+
+## 2026-11-27 带标签数据交接
+
+movie_data/bronze_movies.dump 已在 PostgreSQL 16 临时空库验证恢复，共 12,085 部，含 4,849 部 unknown。组员可直接用该快照初始化 bronze.movies。

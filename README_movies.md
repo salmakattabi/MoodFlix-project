@@ -64,3 +64,16 @@ For a shared warehouse set MOVIES_PGHOST, MOVIES_PGPORT, MOVIES_PGDATABASE,
 MOVIES_PGUSER and MOVIES_PGPASSWORD, and omit movies-postgres from the startup
 command. The database must exist and the user must be able to create the bronze
 schema and write its movies table.
+
+## Restore the labeled movie dataset
+
+The PostgreSQL 16 archive `movie_data/bronze_movies.dump` contains 12,085 labeled movies, including 4,849 labeled `unknown`. Use it to initialize a fresh warehouse before running the daily movie DAG. The restore creates `bronze.movies`; use a database where this table does not yet exist.
+
+From the repository root with the Compose environment configured, run:
+
+```sh
+docker compose -f compose.yml -f compose.movies-airflow.yml up -d movies-postgres
+docker compose -f compose.yml -f compose.movies-airflow.yml exec -T movies-postgres sh -ec 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE SCHEMA IF NOT EXISTS bronze" && pg_restore --single-transaction --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < movie_data/bronze_movies.dump
+```
+
+Wait until PostgreSQL is ready to accept connections before running the second command. In SQL, `SELECT count(*) FROM bronze.movies;` should return 12,085 immediately after restoring.
