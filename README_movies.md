@@ -77,3 +77,14 @@ docker compose -f compose.yml -f compose.movies-airflow.yml exec -T movies-postg
 ```
 
 Wait until PostgreSQL is ready to accept connections before running the second command. In SQL, `SELECT count(*) FROM bronze.movies;` should return 12,085 immediately after restoring.
+
+## Label the historical cohort in MongoDB
+
+After importing the full CSV with `python import_movies.py --limit 0`, run
+`python label_movies.py` with the MongoDB and LLM settings listed above.
+It selects the newest 12,000 movies released from 2016 through 2026 inclusive,
+breaking date ties by ascending TMDB ID. Existing valid labels count toward
+12,000. Each new label is saved immediately; rerun after an interruption.
+The selection uses the movies available when the script starts. Other records
+are kept. The daily DAG uses the classifier independently. Its PostgreSQL
+full load imports all valid labels, including records outside this cohort.

@@ -27,3 +27,5 @@
 ## 2026-11-27 带标签数据交接
 
 movie_data/bronze_movies.dump 已在 PostgreSQL 16 临时空库验证恢复，共 12,085 部，含 4,849 部 unknown。组员可直接用该快照初始化 bronze.movies。
+
+2026-11-27 新约定：直接运行 label_movies.py，从 MongoDB 按上映日期降序、同日 TMDB ID 升序选 2016–2026 年最新 12,000 部并补齐标签。本规则用于历史批处理，已有 GitHub 快照和每日 DAG 有各自的范围。

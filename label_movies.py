@@ -1,4 +1,4 @@
-"""Label up to ten previously unlabeled MongoDB movies with DeepSeek."""
+"""Label the newest 12,000 MongoDB movies released in 2016–2026."""
 import json
 import os
 from pathlib import Path
@@ -80,6 +80,35 @@ def classify(genres, overview):
     return mood
 
 
+BATCH_SIZE = 12_000
+RELEASE_WINDOW = {"release_date": {"$gte": "2016-01-01", "$lt": "2027-01-01"}}
+
+
+def label_history(movies):
+    fields = {"genres": 1, "overview": 1, "mood": 1}
+    order = [("release_date", -1), ("tmdb_id", 1)]
+    selected = list(movies.find(RELEASE_WINDOW, fields).sort(order).limit(BATCH_SIZE))
+    if len(selected) < BATCH_SIZE:
+        raise SystemExit(f"Found {len(selected)} eligible movies; import the full historical CSV first.")
+
+    missing = {"mood": {"$nin": sorted(MOODS)}}
+    labeled = 0
+    for movie in selected:
+        if movie.get("mood") in MOODS:
+            continue
+        mood = classify(movie.get("genres") or [], (movie.get("overview") or "").strip())
+        result = movies.update_one({"_id": movie["_id"], **missing}, {"$set": {"mood": mood}})
+        labeled += result.modified_count
+        if labeled and labeled % 100 == 0:
+            print(f"Saved {labeled} new labels", flush=True)
+
+    ids = [movie["_id"] for movie in selected]
+    verified = movies.count_documents({"_id": {"$in": ids}, "mood": {"$in": sorted(MOODS)}})
+    if verified != BATCH_SIZE:
+        raise RuntimeError(f"Verified {verified}/{BATCH_SIZE} labels; rerun to resume.")
+    print(f"Verified {verified} labels in MongoDB ({labeled} newly saved).")
+
+
 def main():
     from dotenv import load_dotenv
 
@@ -87,15 +116,8 @@ def main():
     with MongoClient(os.getenv("MONGO_HOST", "localhost"), int(os.getenv("MONGO_PORT", "27019")),
                      username=os.environ["MONGO_USER"], password=os.environ["MONGO_PASSWORD"],
                      authSource="admin", serverSelectionTimeoutMS=4000) as client:
-        movies = client.lyonflix.movies
-        pending = {"mood": {"$in": [None, ""]}}
-        for movie in movies.find(pending).sort("tmdb_id", 1).limit(10):
-            genres = movie.get("genres") or []
-            overview = (movie.get("overview") or "").strip()
-            mood = classify(genres, overview)
-            result = movies.update_one({"_id": movie["_id"], **pending}, {"$set": {"mood": mood}})
-            if result.modified_count:
-                print(json.dumps([movie["title"], genres, overview, mood], ensure_ascii=False), flush=True)
+        label_history(client.lyonflix.movies)
+
 
 
 if __name__ == "__main__":
