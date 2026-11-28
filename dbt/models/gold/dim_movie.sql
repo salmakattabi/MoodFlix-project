@@ -11,11 +11,30 @@
 --                 Comedy / Animation / Family -> JOYFUL (82.1 %)
 --               Rejected: Documentary/History -> CALM (16 %), Drama/War -> MELANCHOLIC
 --               (48 %), Action/Crime/... -> TENSE (64 %), Adventure/Fantasy/... -> JOYFUL (68 %)
+-- * llm_title : ONLY for movies labeled 'unknown': second pass by an LLM that may use the
+--               title and year (DAG label_movies_llm). Used only if, on the validation
+--               sample, the LLM agrees with the original labels >= var llm_min_agreement.
 -- * none      : still unknown -> never recommended
 -- A movie is recommendable only if it has a known mood and at least one genre.
 with movies as (
     select * from {{ ref('stg_movies') }}
     where not is_removed_adult
+),
+
+llm_gate as (     -- is the LLM pass reliable enough? (validation sample)
+    select coalesce(max(agreement) filter (where original_mood = 'ALL'), 0)
+             >= {{ var('llm_min_agreement') }}                     as use_llm
+    from {{ ref('llm_label_agreement') }}
+),
+
+llm as (
+    select l.tmdb_id, upper(l.mood) as llm_mood
+    from {{ source('bronze', 'movie_mood_llm') }} l
+    cross join llm_gate g
+    where g.use_llm
+      and not l.is_validation
+      and l.prompt_version = '{{ var("llm_prompt_version") }}'
+      and l.mood <> 'unknown'
 ),
 
 genre_rule as (
@@ -48,19 +67,21 @@ select
     m.vote_count,
     case
         when m.labeled_mood <> 'UNKNOWN' then m.labeled_mood
-        else coalesce(r.rule_mood, 'UNKNOWN')
+        else coalesce(l.llm_mood, r.rule_mood, 'UNKNOWN')
     end                                                     as movie_mood_code,
     case
         when m.labeled_mood <> 'UNKNOWN' then 'labeled'
+        when l.llm_mood is not null       then 'llm_title'
         when r.rule_mood is not null      then 'genre_rule'
         else 'none'
     end                                                     as mood_source,
     m.labeled_mood                                          as original_label,
     m.has_genre,
-    (m.labeled_mood <> 'UNKNOWN' or r.rule_mood is not null)
+    (m.labeled_mood <> 'UNKNOWN' or l.llm_mood is not null or r.rule_mood is not null)
       and m.has_genre                                       as is_recommendable
 from movies m
 join genre_rule r using (tmdb_id)
+left join llm l using (tmdb_id)
 
 union all
 

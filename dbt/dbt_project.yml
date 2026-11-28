@@ -18,6 +18,17 @@ vars:
   sim_n_users: 200
   sim_n_requests: 2000
   sim_movies_per_request: 5
+  # LLM labels (DAG label_movies_llm) are used only if they agree with the original
+  # labels on the validation sample at least this often
+  llm_prompt_version: 'title-v1'
+  llm_min_agreement: 0.70
+
+# Bronze tables filled by optional / manual DAGs: create them empty if they do not exist yet,
+# so that dbt never fails because a DAG has not run yet.
+on-run-start:
+  - "create schema if not exists bronze"
+  - "create table if not exists bronze.tmdb_adult_ids (tmdb_id bigint primary key, original_title text, list_date date not null, loaded_at timestamptz not null default now())"
+  - "create table if not exists bronze.movie_mood_llm (tmdb_id bigint not null, prompt_version text not null, llm_model text not null, mood text not null, is_validation boolean not null, labeled_at timestamptz not null default now(), primary key (tmdb_id, prompt_version))"
 
 models:
   moodflix:

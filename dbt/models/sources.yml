@@ -32,3 +32,8 @@ sources:
         columns:
           - name: tmdb_id
             data_tests: [unique, not_null]
+      - name: movie_mood_llm
+        description: "Second labeling pass (DAG label_movies_llm): LLM with title + year, for unknown movies and a validation sample."
+        columns:
+          - name: tmdb_id
+            data_tests: [not_null]

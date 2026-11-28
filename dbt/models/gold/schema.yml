@@ -69,11 +69,11 @@ models:
                 to: ref('dim_mood')
                 field: mood_code
       - name: mood_source
-        description: "labeled = movie pipeline label, genre_rule = deduced from genres, none = still unknown."
+        description: "labeled = movie pipeline label, llm_title = LLM second pass (title + year), genre_rule = deduced from genres, none = still unknown."
         data_tests:
           - accepted_values:
               arguments:
-                values: ['labeled', 'genre_rule', 'none']
+                values: ['labeled', 'llm_title', 'genre_rule', 'none']
       - name: is_recommendable
         description: "Known mood AND at least one genre. Only these movies can be recommended."
         data_tests:

@@ -97,6 +97,12 @@ models:
               arguments:
                 values: ['JOYFUL', 'CALM', 'TENSE', 'MELANCHOLIC']
 
+  - name: llm_label_agreement
+    description: "Agreement between the LLM second pass and the original labels, on the validation sample (quality gate for dim_movie)."
+    columns:
+      - name: original_mood
+        data_tests: [unique, not_null]
+
 seeds:
   - name: event_categories
     description: "Event categories: label, emoji, mood (same codes as dim_mood)."

@@ -91,7 +91,40 @@ labeled movies when confident, but on unknown movies it mostly labeled pornograp
 titles as JOYFUL — good scores on easy data do not transfer to the hard cases, so it was
 not used.
 
-`mood_source` = `labeled` (movie pipeline), `genre_rule`, or `none`.
+### Second labeling pass with an LLM (title + year)
+
+The first labeler was not allowed to use the title or its knowledge of the film (hence
+*Interstellar* = unknown). The manual DAG **`label_movies_llm`** asks an LLM
+(DeepSeek `deepseek-flash`, credentials in `.env`: `LLM_API_KEY`, `LLM_BASE_URL`,
+`LLM_MODEL`) for the mood of every **unknown, non-adult** movie, giving it the **title and
+year** too, 20 movies per call, 4 calls in parallel, results in `bronze.movie_mood_llm`
+(resumable; original labels never modified). It also relabels a **validation sample of
+300 movies already labeled** by the movie pipeline.
+
+**Quality gate.** `silver.llm_label_agreement` measures the agreement on the validation
+sample; `dim_movie` uses the LLM labels only if it is ≥ `llm_min_agreement` (dbt var, 0.70).
+
+**Result (28/11/2026):** 3,412 movies labeled in 8 min 44 s, 0 failed batch.
+
+| Original mood | Validation movies | Agreement |
+|---|---|---|
+| ALL | 300 | **92.3 %** |
+| MELANCHOLIC | 46 | 95.7 % |
+| TENSE | 129 | 93.8 % |
+| JOYFUL | 109 | 90.8 % |
+| CALM | 16 | 81.3 % (small sample) |
+
+2,954 unknown movies got a mood (`llm_title`: TENSE 984, JOYFUL 827, CALM 611,
+MELANCHOLIC 532); only 134 remain unknown. Recommendable movies: **7,171 → 9,057**, and
+CALM, the poorest mood, gains 611 movies. Examples: *Interstellar* → tense,
+*Blade Runner 2049* → melancholic, *Bohemian Rhapsody* → joyful.
+
+Limit: the agreement is measured on movies the first labeler could label (rather clear
+cases); on the ambiguous unknown movies the LLM is probably less accurate.
+
+Priority in `dim_movie`: `labeled` (movie pipeline) > `llm_title` > `genre_rule` > `none`.
+
+`mood_source` = `labeled` (movie pipeline), `llm_title`, `genre_rule`, or `none`.
 `is_recommendable` = known mood **and** at least one genre.
 
 ## `fact_recommendation`
