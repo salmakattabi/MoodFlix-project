@@ -16,10 +16,9 @@ Steps:
 from __future__ import annotations
 
 import json
-from datetime import datetime
 
 import requests
-from airflow.sdk import Variable, dag, get_current_context, task
+from airflow.sdk import Variable, get_current_context, task, task_group
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 
 GEO_API_URL = "https://geo.api.gouv.fr/communes"
@@ -80,15 +79,7 @@ def check_cities(cities: list[dict], top_n: int) -> None:
 # ---------------------------------------------------------------------------
 # DAG
 # ---------------------------------------------------------------------------
-@dag(
-    dag_id="ingest_cities",
-    schedule="@monthly",
-    start_date=datetime(2026, 11, 1),
-    catchup=False,
-    max_active_runs=1,   # one run at a time: avoids two runs creating/loading the same table together
-    tags=["moodflix", "bronze", "cities"],
-    doc_md=__doc__,
-)
+@task_group(group_id="cities")
 def ingest_cities():
 
     @task
@@ -149,6 +140,3 @@ def ingest_cities():
     cities = quality_check(extract_top_cities())
     created >> cities
     load_bronze(cities)
-
-
-ingest_cities()

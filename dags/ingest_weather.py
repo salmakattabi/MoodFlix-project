@@ -19,16 +19,13 @@ Steps:
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
 
 import requests
-from airflow.sdk import dag, get_current_context, task
+from airflow.sdk import get_current_context, task, task_group
 from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.providers.standard.operators.bash import BashOperator
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 WAREHOUSE_CONN_ID = "warehouse"
-DBT_PROJECT_DIR = "/opt/airflow/dbt"
 
 DAILY_VARIABLES = [
     "weather_code",
@@ -110,16 +107,7 @@ def check_weather(cities: list[dict], results: list[dict]) -> None:
 # ---------------------------------------------------------------------------
 # DAG
 # ---------------------------------------------------------------------------
-@dag(
-    dag_id="ingest_weather",
-    schedule="0 6 * * *",                 # every day at 06:00 UTC
-    start_date=datetime(2026, 11, 26),
-    catchup=False,
-    max_active_runs=1,
-    default_args={"retries": 2, "retry_delay": timedelta(minutes=2)},  # API outage
-    tags=["moodflix", "bronze", "weather"],
-    doc_md=__doc__,
-)
+@task_group(group_id="weather")
 def ingest_weather():
 
     @task
@@ -190,13 +178,3 @@ def ingest_weather():
     created >> cities
     results = fetch_weather(cities)
     loaded = load_bronze(quality_check(cities, results))
-
-    # Final task: refresh the transformed layers with dbt (models + tests)
-    dbt_build = BashOperator(
-        task_id="dbt_build",
-        bash_command=f"dbt build --project-dir {DBT_PROJECT_DIR} --profiles-dir {DBT_PROJECT_DIR}",
-    )
-    loaded >> dbt_build
-
-
-ingest_weather()

@@ -3,6 +3,7 @@ name: lyonflix
 services:
   mongo:
     image: mongo:7.0
+    restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
@@ -27,6 +28,110 @@ services:
       - mongo
     restart: on-failure
 
+  movies-postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${MOVIES_PGDATABASE:-lyonflix}
+      POSTGRES_USER: ${MOVIES_PGUSER:-lyonflix}
+      POSTGRES_PASSWORD: ${MOVIES_PGPASSWORD:?Set MOVIES_PGPASSWORD}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 10
+    volumes:
+      - movies_warehouse:/var/lib/postgresql/data
+
+
+  airflow-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${AIRFLOW_DB_USER}
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+      POSTGRES_DB: ${AIRFLOW_DB_NAME}
+    volumes:
+      - airflow-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AIRFLOW_DB_USER} -d ${AIRFLOW_DB_NAME}"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  demo:
+    image: moodflix-airflow:3.3.2
+    environment:
+      LLM_BASE_URL: ${LLM_BASE_URL:?Set LLM_BASE_URL}
+      LLM_MODEL: ${LLM_MODEL:?Set LLM_MODEL}
+      LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY}
+      PGHOST: movies-postgres
+      PGDATABASE: ${WAREHOUSE_DB}
+      PGUSER: ${WAREHOUSE_USER}
+      PGPASSWORD: ${WAREHOUSE_PASSWORD}
+    depends_on:
+      movies-postgres:
+        condition: service_healthy
+    entrypoint: ["python", "-m", "uvicorn"]
+    command: ["app:app", "--app-dir", "/app", "--host", "0.0.0.0", "--port", "8090"]
+    volumes:
+      - ./web:/app:ro
+    ports:
+      - "127.0.0.1:8090:8090"
+    restart: unless-stopped
+
+  airflow:
+    build: ./docker/airflow             # Airflow 3.3.2 + dbt
+    image: moodflix-airflow:3.3.2
+    command: standalone
+    depends_on:
+      airflow-db:
+        condition: service_healthy
+      movies-postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_started
+    environment:
+      LLM_BASE_URL: ${LLM_BASE_URL:?Set LLM_BASE_URL}
+      LLM_MODEL: ${LLM_MODEL:?Set LLM_MODEL}
+      LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY}
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@airflow-db:5432/${AIRFLOW_DB_NAME}
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # local only: no login screen
+      AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"          # new DAG files seen in 30 s
+      # Connection to our warehouse, usable in DAGs as conn_id "warehouse"
+      AIRFLOW_CONN_WAREHOUSE: ${WAREHOUSE_URI:?Configure the shared warehouse}
+      # Project parameter, readable in DAGs as Variable "top_n_cities"
+      AIRFLOW_VAR_TOP_N_CITIES: ${TOP_N_CITIES}
+      # dbt connection (read by dbt/profiles.yml)
+      DBT_PROFILES_DIR: /opt/airflow/dbt
+      MONGO_USER: ${MONGO_USER}
+      MONGO_PASSWORD: ${MONGO_PASSWORD}
+      MOVIES_MONGO_HOST: mongo
+      PGHOST: movies-postgres
+      PGPORT: 5432
+      PGDATABASE: ${WAREHOUSE_DB}
+      PGUSER: ${WAREHOUSE_USER}
+      PGPASSWORD: ${WAREHOUSE_PASSWORD}
+      PYTHONPATH: /opt/lyonflix:/opt/lyonflix/tmdb:/opt/airflow/dags
+      WAREHOUSE_HOST: movies-postgres
+      WAREHOUSE_USER: ${WAREHOUSE_USER}
+      WAREHOUSE_PASSWORD: ${WAREHOUSE_PASSWORD}
+      WAREHOUSE_DB: ${WAREHOUSE_DB}
+    ports:
+      - "127.0.0.1:8084:8080"                      # Airflow UI on http://localhost:8084
+    volumes:
+      - ./movie_data/tmdb:/opt/lyonflix/tmdb:ro
+      - ./label_movies.py:/opt/lyonflix/label_movies.py:ro
+      - movie-batches:/opt/airflow/movie_batches
+      - ./dags:/opt/airflow/dags
+      - ./dbt:/opt/airflow/dbt           # dbt project
+    restart: unless-stopped
+
 volumes:
   mongo_data:
   mongo_config:
+  movies_warehouse:
+  airflow-db-data:
+    name: moodflix_airflow-db-data
+  movie-batches:
+    name: moodflix_movie-batches

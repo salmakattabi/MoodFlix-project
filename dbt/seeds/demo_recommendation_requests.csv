@@ -1,0 +1,4 @@
+request_id,request_date,user_id,current_city_id,reco_mode,user_mood
+demo-20261128-01,2026-11-28,demo_001,69123,follow_city_mood,UNKNOWN
+demo-20261128-02,2026-11-28,demo_002,75056,against_city_mood,UNKNOWN
+demo-20261128-03,2026-11-28,demo_003,44109,follow_your_heart,CALM

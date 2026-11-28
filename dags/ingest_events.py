@@ -1,39 +1,19 @@
-"""
-DAG: ingest_events
-------------------
-Source  : OpenAgenda public events, published as open data on OpenDataSoft
-          (dataset "evenements-publics-openagenda", no API key)
-Target  : warehouse.bronze.events_raw
-Schedule: every day at 06:30 UTC (after ingest_weather)
-
-Steps:
-  1. create_bronze_table : create the table if it doesn't exist
-  2. read_cities         : the cities of the latest ingest_cities load
-  3. fetch_events        : ONE export call = every event in France that is
-                           still running today or starts in the next N days
-  4. quality_check       : stop the pipeline if the data looks wrong,
-                           then keep only the events of our cities
-  5. load_bronze         : 1 row per event per fetch day, raw JSON kept as-is
-                           (idempotent: re-running the same day replaces rows)
-  6. dbt_build           : rebuild the dbt models (events + weather) and run tests
-"""
+"""Load OpenAgenda events for the selected cities."""
 from __future__ import annotations
 
 import json
 import math
 import re
 import unicodedata
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import requests
-from airflow.sdk import Variable, dag, get_current_context, task
+from airflow.sdk import Variable, get_current_context, task, task_group
 from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.providers.standard.operators.bash import BashOperator
 
 EXPORT_URL = ("https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/"
               "evenements-publics-openagenda/exports/json")
 WAREHOUSE_CONN_ID = "warehouse"
-DBT_PROJECT_DIR = "/opt/airflow/dbt"
 
 MAX_DISTANCE_KM = 25          # an event must be within 25 km of its city centre
 MAX_INVALID_SHARE = 0.10      # more than 10 % broken events -> the source has a problem
@@ -153,16 +133,7 @@ def check_and_filter(events: list[dict], centres: dict[str, tuple[float, float]]
 # ---------------------------------------------------------------------------
 # DAG
 # ---------------------------------------------------------------------------
-@dag(
-    dag_id="ingest_events",
-    schedule="30 6 * * *",                # every day at 06:30 UTC
-    start_date=datetime(2026, 11, 28),
-    catchup=False,
-    max_active_runs=1,
-    default_args={"retries": 2, "retry_delay": timedelta(minutes=2)},
-    tags=["moodflix", "bronze", "events"],
-    doc_md=__doc__,
-)
+@task_group(group_id="events")
 def ingest_events():
 
     @task
@@ -234,13 +205,4 @@ def ingest_events():
     cities = read_cities()
     created >> cities
     events = fetch_events()
-    loaded = load_bronze(quality_check(events, cities))
-
-    dbt_build = BashOperator(
-        task_id="dbt_build",
-        bash_command=f"dbt build --project-dir {DBT_PROJECT_DIR} --profiles-dir {DBT_PROJECT_DIR}",
-    )
-    loaded >> dbt_build
-
-
-ingest_events()
+    load_bronze(quality_check(events, cities))

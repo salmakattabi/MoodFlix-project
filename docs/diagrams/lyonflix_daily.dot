@@ -1,0 +1,68 @@
+digraph lyonflix_daily {
+	graph [label=lyonflix_daily labelloc=t rankdir=LR]
+	subgraph cluster_cities {
+		color="#000000" fillcolor="#6495ed7f" label=cities shape=rectangle style=filled
+		"cities.downstream_join_id" [color="#000000" fillcolor=CornflowerBlue height=0.2 label="" shape=circle style="filled,rounded" width=0.2]
+		"cities.create_bronze_table" [color="#000000" fillcolor="#ffefeb" label=create_bronze_table shape=rectangle style="filled,rounded"]
+		"cities.extract_top_cities" [color="#000000" fillcolor="#ffefeb" label=extract_top_cities shape=rectangle style="filled,rounded"]
+		"cities.load_bronze" [color="#000000" fillcolor="#ffefeb" label=load_bronze shape=rectangle style="filled,rounded"]
+		"cities.quality_check" [color="#000000" fillcolor="#ffefeb" label=quality_check shape=rectangle style="filled,rounded"]
+	}
+	subgraph cluster_events {
+		color="#000000" fillcolor="#6495ed7f" label=events shape=rectangle style=filled
+		"events.upstream_join_id" [color="#000000" fillcolor=CornflowerBlue height=0.2 label="" shape=circle style="filled,rounded" width=0.2]
+		"events.downstream_join_id" [color="#000000" fillcolor=CornflowerBlue height=0.2 label="" shape=circle style="filled,rounded" width=0.2]
+		"events.create_bronze_table" [color="#000000" fillcolor="#ffefeb" label=create_bronze_table shape=rectangle style="filled,rounded"]
+		"events.fetch_events" [color="#000000" fillcolor="#ffefeb" label=fetch_events shape=rectangle style="filled,rounded"]
+		"events.load_bronze" [color="#000000" fillcolor="#ffefeb" label=load_bronze shape=rectangle style="filled,rounded"]
+		"events.quality_check" [color="#000000" fillcolor="#ffefeb" label=quality_check shape=rectangle style="filled,rounded"]
+		"events.read_cities" [color="#000000" fillcolor="#ffefeb" label=read_cities shape=rectangle style="filled,rounded"]
+	}
+	subgraph cluster_movies {
+		color="#000000" fillcolor="#6495ed7f" label=movies shape=rectangle style=filled
+		"movies.downstream_join_id" [color="#000000" fillcolor=CornflowerBlue height=0.2 label="" shape=circle style="filled,rounded" width=0.2]
+		"movies.fetch_movies" [color="#000000" fillcolor="#ffefeb" label=fetch_movies shape=rectangle style="filled,rounded"]
+		"movies.label_movies" [color="#000000" fillcolor="#ffefeb" label=label_movies shape=rectangle style="filled,rounded"]
+		"movies.load_bronze" [color="#000000" fillcolor="#ffefeb" label=load_bronze shape=rectangle style="filled,rounded"]
+		"movies.store_movies" [color="#000000" fillcolor="#ffefeb" label=store_movies shape=rectangle style="filled,rounded"]
+	}
+	refresh_warehouse [color="#000000" fillcolor="#f0ede4" label=refresh_warehouse shape=rectangle style="filled,rounded"]
+	subgraph cluster_weather {
+		color="#000000" fillcolor="#6495ed7f" label=weather shape=rectangle style=filled
+		"weather.upstream_join_id" [color="#000000" fillcolor=CornflowerBlue height=0.2 label="" shape=circle style="filled,rounded" width=0.2]
+		"weather.downstream_join_id" [color="#000000" fillcolor=CornflowerBlue height=0.2 label="" shape=circle style="filled,rounded" width=0.2]
+		"weather.create_bronze_table" [color="#000000" fillcolor="#ffefeb" label=create_bronze_table shape=rectangle style="filled,rounded"]
+		"weather.fetch_weather" [color="#000000" fillcolor="#ffefeb" label=fetch_weather shape=rectangle style="filled,rounded"]
+		"weather.load_bronze" [color="#000000" fillcolor="#ffefeb" label=load_bronze shape=rectangle style="filled,rounded"]
+		"weather.quality_check" [color="#000000" fillcolor="#ffefeb" label=quality_check shape=rectangle style="filled,rounded"]
+		"weather.read_cities" [color="#000000" fillcolor="#ffefeb" label=read_cities shape=rectangle style="filled,rounded"]
+	}
+	"cities.create_bronze_table" -> "cities.quality_check"
+	"cities.downstream_join_id" -> "events.upstream_join_id"
+	"cities.downstream_join_id" -> "weather.upstream_join_id"
+	"cities.extract_top_cities" -> "cities.quality_check"
+	"cities.load_bronze" -> "cities.downstream_join_id"
+	"cities.quality_check" -> "cities.load_bronze"
+	"events.create_bronze_table" -> "events.read_cities"
+	"events.downstream_join_id" -> refresh_warehouse
+	"events.fetch_events" -> "events.quality_check"
+	"events.load_bronze" -> "events.downstream_join_id"
+	"events.quality_check" -> "events.load_bronze"
+	"events.read_cities" -> "events.quality_check"
+	"events.upstream_join_id" -> "events.create_bronze_table"
+	"events.upstream_join_id" -> "events.fetch_events"
+	"movies.downstream_join_id" -> refresh_warehouse
+	"movies.fetch_movies" -> "movies.label_movies"
+	"movies.fetch_movies" -> "movies.store_movies"
+	"movies.label_movies" -> "movies.store_movies"
+	"movies.load_bronze" -> "movies.downstream_join_id"
+	"movies.store_movies" -> "movies.load_bronze"
+	"weather.create_bronze_table" -> "weather.read_cities"
+	"weather.downstream_join_id" -> refresh_warehouse
+	"weather.fetch_weather" -> "weather.quality_check"
+	"weather.load_bronze" -> "weather.downstream_join_id"
+	"weather.quality_check" -> "weather.load_bronze"
+	"weather.read_cities" -> "weather.fetch_weather"
+	"weather.read_cities" -> "weather.quality_check"
+	"weather.upstream_join_id" -> "weather.create_bronze_table"
+}

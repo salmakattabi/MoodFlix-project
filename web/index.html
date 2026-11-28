@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MoodFlix · 心情选片</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f3eb;color:#25251f;font:16px/1.55 "DM Sans",system-ui,sans-serif}main,header{max-width:960px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #c9c6bb}header b{font: bold 27px Georgia,serif;letter-spacing:-1.6px}header select{background:transparent;border:0;font:inherit;max-width:65%}h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.06em;margin:28px 0 24px}fieldset{padding:0;border:0;margin:0}legend,.caption{font-size:14px;color:#57564f;margin-bottom:10px}.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.mode{position:relative;cursor:pointer;border:1px solid #c3beaf;border-radius:10px;padding:19px 16px;background:#fffdf7}.mode:has(:checked){background:#e6efb9;border-color:#46551c}.mode:focus-within{outline:2px solid #567718}.mode input{accent-color:#4d6018}.mode strong{display:block;font-size:18px;margin:12px 0 3px}.mode small{color:#504f42}textarea{width:100%;font:inherit;padding:12px;border:1px solid #9a998d;border-radius:8px}button{background:#303824;color:white;padding:11px 24px;border:0;border-radius:24px;font:inherit;cursor:pointer}button:disabled{opacity:.6}#status{margin-left:10px;font-size:14px}#results{margin-top:30px;border-top:1px solid #c9c6bb;padding-top:12px}.row{display:grid;grid-template-columns:7em 1fr;align-items:baseline;padding:12px 0;border-top:1px solid #ddd8cc}.row b{font-size:19px}.row small{display:block;color:#646154}h2{margin:12px 0 6px}#feel{margin-top:18px}#feel label{display:block;margin-bottom:6px}@media(max-width:620px){main,header{padding:16px}.modes{grid-template-columns:1fr}.mode{padding:10px 14px}.mode strong{display:inline;margin-left:8px}.mode small{display:block;margin-left:26px}}
+</style>
+<header><b lang="en">MoodFlix</b><select id="user" aria-label="演示用户及所在城市"></select></header>
+<main><h1>今天，想看什么？</h1><form><fieldset><legend>选择推荐方式</legend><div class="modes">
+<label class="mode"><input type="radio" name="mode" value="follow_city_mood" checked><strong>跟随城市心情</strong><small>用所在城市的天气选片</small></label>
+<label class="mode"><input type="radio" name="mode" value="against_city_mood"><strong>换一种心情</strong><small>体验与城市相反的氛围</small></label>
+<label class="mode"><input type="radio" name="mode" value="follow_your_heart"><strong>跟随我的心情</strong><small>用一句话描述现在的感受</small></label>
+</div></fieldset><div id="feel" hidden><label for="words">你现在感觉怎么样？</label><textarea id="words" rows="2" maxlength="500" placeholder="例如：刚考完试，终于可以放松了。"></textarea><small>提交后，这句话会发送给项目配置的 AI 服务进行心情识别。</small></div>
+<p><button id="submit" disabled>获取推荐</button><span id="status" role="status"></span></p></form>
+<section id="results" hidden aria-live="polite"><h2 id="heading"></h2><p class="caption" id="detail"></p><div id="items"></div><div id="events"></div></section></main>
+<script>
+const el=id=>document.getElementById(id), form=document.querySelector('form');
+const labels={CALM:'平静',JOYFUL:'愉快',TENSE:'紧张',MELANCHOLIC:'忧郁',UNKNOWN:'暂不确定'};
+function reset(){el('results').hidden=true;el('status').textContent=''}
+form.onchange=()=>{reset();el('feel').hidden=form.elements.mode.value!=='follow_your_heart';el('words').required=!el('feel').hidden};
+el('user').onchange=reset;
+async function init(){try{const r=await fetch('/users');if(!r.ok)throw Error();for(const [id,name,city] of await r.json()){el('user').add(new Option(name+' · '+city,id))}el('submit').disabled=!el('user').value}catch{el('status').textContent='用户加载失败，请刷新重试。'}}
+function showEvents(groups) {
+    const container = el('events');
+    container.replaceChildren();
+    for (const group of groups) {
+        const heading = document.createElement('h2');
+        heading.textContent = group.role === 'current' ? '当前城市的近期活动' : '推荐城市的近期活动';
+        container.append(heading);
+        if (!group.items.length) {
+            const empty = document.createElement('p');
+            empty.textContent = '暂无近期活动。';
+            container.append(empty);
+            continue;
+        }
+        const list = document.createElement('ul');
+        for (const [title, date, venue, url] of group.items) {
+            const item = document.createElement('li');
+            item.textContent = [title, date, venue].filter(Boolean).join(' · ');
+            if (/^https?:\/\//i.test(url || '')) {
+                const link = document.createElement('a');
+                link.href = url;
+                link.textContent = '查看活动';
+                item.append(' ', link);
+            }
+            list.append(item);
+        }
+        container.append(list);
+    }
+}
+form.onsubmit=async e=>{e.preventDefault();reset();const mode=form.elements.mode.value;el('submit').disabled=true;form.querySelector('fieldset').disabled=true;el('user').disabled=true;el('words').disabled=true;
+el('status').textContent=mode==='follow_your_heart'?'正在识别心情并查询推荐…':'正在查询推荐…';
+try{const r=await fetch('/recommend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:el('user').value,mode,feeling:mode==='follow_your_heart'?el('words').value:''})});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'请求失败，请重试。');
+el('heading').textContent='目标心情 · '+labels[d.target]+' ('+d.target+')';el('detail').textContent=d.day?'天气日期 '+d.day+' · 城市心情 '+labels[d.city_mood]:'请再具体描述一下自己的感受。';
+const list=el('items');list.replaceChildren();for(const x of d.items){const row=document.createElement('div');row.className='row';const kind=document.createElement('span'),info=document.createElement('div'),title=document.createElement('b'),sub=document.createElement('small');kind.textContent=x.kind==='movie'?'电影':'推荐去的城市';title.textContent=x.title;sub.textContent=[x.year,x.genres].filter(Boolean).join(' · ');info.append(title,sub);row.append(kind,info);list.append(row)}
+if(d.day&&!d.items.length)list.textContent='当前数据中没有符合条件的推荐。';showEvents(d.events || []);el('results').hidden=false;el('status').textContent=''}catch(err){el('status').textContent=err.message}finally{el('submit').disabled=false;form.querySelector('fieldset').disabled=false;el('user').disabled=false;el('words').disabled=false}};
+init();
+</script></html>

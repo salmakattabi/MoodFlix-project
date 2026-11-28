@@ -35,6 +35,102 @@ models:
       - name: date_key
         data_tests: [unique, not_null]
 
+  - name: dim_movie
+    description: "One row per TMDB movie. The numeric TMDB ID is the stable movie key."
+    columns:
+      - name: movie_key
+        data_tests: [unique, not_null]
+      - name: movie_id
+        description: "TMDB source identifier as text."
+      - name: movie_mood_code
+        description: "Uppercase mood code shared with city weather."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_mood')
+                field: mood_code
+
+  - name: dim_user
+    description: "One row per user. Currently populated from fictional demo profiles."
+    columns:
+      - name: user_key
+        description: "Stable integer key for recommendation facts."
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: "Stable profile ID used to look up the user key."
+        data_tests: [unique, not_null]
+      - name: user_name
+        description: "Display name."
+      - name: age_group
+        description: "Age range recorded in the profile."
+      - name: home_city_name
+        description: "Home city recorded in the profile."
+      - name: home_country
+        description: "Home country recorded in the profile."
+
+  - name: fact_recommendation
+    description: "One returned item per request and item_seq. Each exact mood match scores 1; each row counts once. Feedback stays null until observed."
+    columns:
+      - name: request_id
+        data_tests: [not_null]
+      - name: item_seq
+        data_tests: [not_null]
+      - name: date_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: user_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_user')
+                field: user_key
+      - name: current_city_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_city')
+                field: city_key
+      - name: city_mood_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_mood')
+                field: mood_key
+      - name: user_mood_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_mood')
+                field: mood_key
+      - name: target_mood_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_mood')
+                field: mood_key
+      - name: movie_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_movie')
+                field: movie_key
+      - name: recommended_city_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_city')
+                field: city_key
+      - name: recommended_city_mood_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_mood')
+                field: mood_key
+
   - name: city_events_upcoming
     description: >
       Events still to come in our cities, ready for the app: shown for the user's city

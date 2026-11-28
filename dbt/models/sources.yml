@@ -2,7 +2,7 @@ version: 2
 
 sources:
   - name: bronze
-    description: "Raw data loaded by the Airflow DAGs (ingest_cities, ingest_weather)."
+    description: "Raw data loaded by the Airflow DAGs (ingest_cities, ingest_weather, lyonflix_movies)."
     schema: bronze
     tables:
       - name: cities_raw
@@ -15,10 +15,10 @@ sources:
         columns:
           - name: insee_code
             data_tests: [not_null]
+      - name: movies
+        description: "One labeled TMDB movie per row, loaded from MongoDB."
       - name: events_raw
-        description: "OpenAgenda events of our cities, one row per event per daily fetch (raw JSON)."
+        description: "Daily OpenAgenda snapshot for the selected French cities."
         columns:
           - name: event_uid
-            data_tests: [not_null]
-          - name: insee_code
             data_tests: [not_null]

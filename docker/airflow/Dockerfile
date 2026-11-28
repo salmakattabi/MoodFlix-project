@@ -9,3 +9,8 @@ RUN python -m venv /home/airflow/dbt_venv \
 
 # make the "dbt" command available (appended at the end: Airflow's python stays first)
 ENV PATH="${PATH}:/home/airflow/dbt_venv/bin"
+
+RUN pip install --no-cache-dir --no-deps "pymongo==4.10.1"
+
+# Give new batch volumes the Airflow user as their owner.
+RUN mkdir -p /opt/airflow/movie_batches
