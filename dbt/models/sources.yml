@@ -22,3 +22,13 @@ sources:
             data_tests: [not_null]
           - name: insee_code
             data_tests: [not_null]
+      - name: movies
+        description: "Movies loaded by the movie pipeline (TMDB -> MongoDB -> Postgres), mood labeled by the teammate's labeler (lowercase)."
+        columns:
+          - name: tmdb_id
+            data_tests: [unique, not_null]
+      - name: tmdb_adult_ids
+        description: "OFFICIAL TMDB list of adult movies (daily ID export), loaded by ingest_tmdb_adult_list."
+        columns:
+          - name: tmdb_id
+            data_tests: [unique, not_null]

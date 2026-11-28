@@ -73,6 +73,30 @@ models:
                 values: [1, 2]
                 quote: false
 
+  - name: stg_movies
+    description: "All movies of the movie pipeline with adult flags (audit trail). dim_movie keeps only safe ones."
+    columns:
+      - name: tmdb_id
+        data_tests: [unique, not_null]
+      - name: removal_reason
+        description: "tmdb_adult_list = official TMDB adult list, keywords = our keyword score, both, or null (kept)."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['tmdb_adult_list', 'keywords', 'both']
+
+  - name: sim_requests
+    description: "SIMULATED app requests (deterministic), with the REAL city mood of that day and the target mood."
+    columns:
+      - name: request_id
+        data_tests: [unique, not_null]
+      - name: target_mood_code
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['JOYFUL', 'CALM', 'TENSE', 'MELANCHOLIC']
+
 seeds:
   - name: event_categories
     description: "Event categories: label, emoji, mood (same codes as dim_mood)."

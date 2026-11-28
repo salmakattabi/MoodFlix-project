@@ -52,3 +52,100 @@ models:
                 field: city_key
       - name: punchline
         data_tests: [not_null]
+
+  - name: dim_movie
+    description: >
+      Movies from the movie pipeline WITHOUT adult titles (official TMDB list + keyword safety net).
+      movie_key = TMDB id (stable), key 0 = not applicable.
+      Mood = label of the movie pipeline, or a genre rule for unlabeled movies (mood_source).
+    columns:
+      - name: movie_key
+        data_tests: [unique, not_null]
+      - name: movie_mood_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_mood')
+                field: mood_code
+      - name: mood_source
+        description: "labeled = movie pipeline label, genre_rule = deduced from genres, none = still unknown."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['labeled', 'genre_rule', 'none']
+      - name: is_recommendable
+        description: "Known mood AND at least one genre. Only these movies can be recommended."
+        data_tests:
+          - not_null
+
+  - name: dim_user
+    description: "SIMULATED users (no real users yet), home city weighted by population. Key 0 = not applicable."
+    columns:
+      - name: user_key
+        data_tests: [unique, not_null]
+      - name: age_group
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['18-24', '25-34', '35-44', '45-54', '55+']
+
+  - name: fact_recommendation
+    description: >
+      One row = one recommended item (MOVIE or CITY) in one app request.
+      Requests and user behaviour are simulated; city moods, movies and cities are real.
+    columns:
+      - name: recommendation_id
+        description: "request_id + item_seq (primary key)."
+        data_tests: [unique, not_null]
+      - name: item_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['MOVIE', 'CITY']
+      - name: reco_mode
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['MATCH_CITY', 'OPPOSITE_CITY', 'KEEP_USER_MOOD', 'CHANGE_USER_MOOD']
+      - name: date_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: user_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_user'), field: user_key}
+      - name: current_city_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_city'), field: city_key}
+      - name: recommended_city_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_city'), field: city_key}
+      - name: movie_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_movie'), field: movie_key}
+      - name: city_mood_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_mood'), field: mood_key}
+      - name: user_mood_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_mood'), field: mood_key}
+      - name: target_mood_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_mood'), field: mood_key}
+      - name: recommended_city_mood_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_mood'), field: mood_key}
+      - name: is_accepted
+        description: "1 = movie watched / city visited (simulated)."
+        data_tests:
+          - accepted_values:
+              arguments: {values: [0, 1], quote: false}

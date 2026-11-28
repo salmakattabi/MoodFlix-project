@@ -10,6 +10,8 @@ Steps:
   2. read_cities         : take the cities of the latest ingest_cities load
   3. fetch_weather       : ONE API call for all cities (comma-separated lists)
                            -> yesterday + today + 6 days of forecast
+                           Backfill: trigger manually with config {"past_days": 31}
+                           to also get the last 31 days (Open-Meteo allows up to 92)
   4. quality_check       : stop the pipeline if the data looks wrong
   5. load_bronze         : 1 row per city per fetch day, raw JSON kept as-is
                            (idempotent: re-running the same day replaces rows)
@@ -22,7 +24,7 @@ import json
 from datetime import datetime, timedelta
 
 import requests
-from airflow.sdk import dag, get_current_context, task
+from airflow.sdk import Variable, dag, get_current_context, task
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.providers.standard.operators.bash import BashOperator
 
@@ -38,9 +40,9 @@ DAILY_VARIABLES = [
     "sunshine_duration",      # in SECONDS (converted to hours in silver)
     "wind_speed_10m_max",
 ]
-PAST_DAYS = 1                 # yesterday (observed values, more reliable)
+DEFAULT_PAST_DAYS = 1         # yesterday (observed values, more reliable)
+MAX_PAST_DAYS = 92            # Open-Meteo limit
 FORECAST_DAYS = 7             # today + 6 days (for "city to visit")
-EXPECTED_DAYS = PAST_DAYS + FORECAST_DAYS
 
 # WMO codes documented by Open-Meteo
 VALID_WEATHER_CODES = {0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67,
@@ -50,20 +52,22 @@ VALID_WEATHER_CODES = {0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 6
 # ---------------------------------------------------------------------------
 # Pure Python helpers (no Airflow inside -> easy to test)
 # ---------------------------------------------------------------------------
-def build_params(cities: list[dict]) -> dict:
+def build_params(cities: list[dict], past_days: int = DEFAULT_PAST_DAYS) -> dict:
     """One request for all cities: latitude=a,b,c&longitude=x,y,z"""
     return {
         "latitude": ",".join(f"{c['lat']:.4f}" for c in cities),
         "longitude": ",".join(f"{c['lon']:.4f}" for c in cities),
         "daily": ",".join(DAILY_VARIABLES),
         "timezone": "Europe/Paris",
-        "past_days": PAST_DAYS,
+        "past_days": past_days,
         "forecast_days": FORECAST_DAYS,
     }
 
 
-def check_weather(cities: list[dict], results: list[dict]) -> None:
+def check_weather(cities: list[dict], results: list[dict],
+                  past_days: int = DEFAULT_PAST_DAYS) -> None:
     """Raise an error (= task fails) if the weather data is not usable."""
+    expected_days = past_days + FORECAST_DAYS
     errors = []
     if len(results) != len(cities):
         errors.append(f"expected {len(cities)} locations, got {len(results)}")
@@ -77,13 +81,13 @@ def check_weather(cities: list[dict], results: list[dict]) -> None:
            abs(res.get("longitude", 999) - city["lon"]) > 0.2:
             errors.append(f"{name}: returned point too far from the city")
 
-        if len(daily.get("time", [])) != EXPECTED_DAYS:
-            errors.append(f"{name}: expected {EXPECTED_DAYS} days, got {len(daily.get('time', []))}")
+        if len(daily.get("time", [])) != expected_days:
+            errors.append(f"{name}: expected {expected_days} days, got {len(daily.get('time', []))}")
             continue
 
         for var in DAILY_VARIABLES:
             values = daily.get(var)
-            if values is None or len(values) != EXPECTED_DAYS:
+            if values is None or len(values) != expected_days:
                 errors.append(f"{name}: variable {var} missing or incomplete")
             elif any(v is None for v in values):
                 errors.append(f"{name}: null value in {var}")
@@ -154,8 +158,18 @@ def ingest_weather():
         return [{"insee_code": r[0], "nom": r[1], "lat": r[2], "lon": r[3]} for r in rows]
 
     @task
-    def fetch_weather(cities: list[dict]) -> list[dict]:
-        response = requests.get(OPEN_METEO_URL, params=build_params(cities), timeout=120)
+    def get_past_days() -> int:
+        """1 by default; a manual run can ask for more history: config {"past_days": 31}."""
+        conf = get_current_context()["dag_run"].conf or {}
+        past_days = int(conf.get("past_days", Variable.get("weather_past_days", default=DEFAULT_PAST_DAYS)))
+        if not 0 <= past_days <= MAX_PAST_DAYS:
+            raise ValueError(f"past_days must be between 0 and {MAX_PAST_DAYS}, got {past_days}")
+        print(f"past_days = {past_days}")
+        return past_days
+
+    @task
+    def fetch_weather(cities: list[dict], past_days: int) -> list[dict]:
+        response = requests.get(OPEN_METEO_URL, params=build_params(cities, past_days), timeout=120)
         response.raise_for_status()
         results = response.json()
         if isinstance(results, dict):          # only 1 city -> API returns an object
@@ -164,9 +178,9 @@ def ingest_weather():
         return results
 
     @task
-    def quality_check(cities: list[dict], results: list[dict]) -> list[dict]:
-        check_weather(cities, results)
-        print(f"Quality check passed: {len(results)} cities x {EXPECTED_DAYS} days")
+    def quality_check(cities: list[dict], results: list[dict], past_days: int) -> list[dict]:
+        check_weather(cities, results, past_days)
+        print(f"Quality check passed: {len(results)} cities x {past_days + FORECAST_DAYS} days")
         # results come back in the same order as the cities we sent
         return [{"insee_code": c["insee_code"], "payload": r} for c, r in zip(cities, results)]
 
@@ -188,8 +202,9 @@ def ingest_weather():
     created = create_bronze_table()
     cities = read_cities()
     created >> cities
-    results = fetch_weather(cities)
-    loaded = load_bronze(quality_check(cities, results))
+    past_days = get_past_days()
+    results = fetch_weather(cities, past_days)
+    loaded = load_bronze(quality_check(cities, results, past_days))
 
     # Final task: refresh the transformed layers with dbt (models + tests)
     dbt_build = BashOperator(

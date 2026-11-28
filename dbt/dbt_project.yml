@@ -11,6 +11,14 @@ clean-targets: ["target", "dbt_packages"]
 flags:
   send_anonymous_usage_stats: false   # no telemetry
 
+vars:
+  # Simulation of app activity (no real users yet). Deterministic: same vars -> same data.
+  sim_start_date: '2026-10-29'
+  sim_end_date: '2026-11-27'
+  sim_n_users: 200
+  sim_n_requests: 2000
+  sim_movies_per_request: 5
+
 models:
   moodflix:
     silver:
