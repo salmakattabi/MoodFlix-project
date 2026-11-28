@@ -1,4 +1,4 @@
-# LyonFlix: Urban Data-Driven Movie Recommendations
+# MoodFlix : Urban Data-Driven Movie Recommendations
 "*What if Lyon's mood could decide what you watch tonight ? 🍿*"
 
 - 🌧️ Rainy day? 🚇 Metro strike? 🎉 Too many events downtown ?
