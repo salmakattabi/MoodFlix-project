@@ -42,6 +42,10 @@ models:
         data_tests: [unique, not_null]
       - name: movie_id
         description: "TMDB source identifier as text."
+      - name: tmdb_rating
+        description: "TMDB average rating captured during ingestion."
+      - name: vote_count
+        description: "Number of TMDB votes captured during ingestion."
       - name: movie_mood_code
         description: "Uppercase mood code shared with city weather."
         data_tests:

@@ -16,24 +16,34 @@ with requests as (
     join {{ ref('dim_mood') }} cm on cm.mood_code = w.city_mood_code
     join {{ ref('dim_mood') }} um on um.mood_code = r.user_mood
 ),
-movie_candidates as (
-    select r.request_id, m.movie_key, m.release_year,
+mixed_movies as (
+    select r.request_id, m.movie_key, draw,
            row_number() over (
-               partition by r.request_id, m.release_year order by m.movie_key
-           ) as rank_in_year
+               partition by r.request_id, m.movie_mood_code order by draw
+           ) as rank_in_mood
+    from requests r
+    cross join (
+        select movie_key, movie_mood_code, random() as draw
+        from {{ ref('dim_movie') }}
+        where movie_mood_code in ('JOYFUL', 'CALM', 'TENSE', 'MELANCHOLIC')
+    ) m
+    where r.target_code = 'UNKNOWN'
+),
+items as (
+    -- Rank mood matches by TMDB rating and use vote count to break ties.
+    select r.request_id, 'movie' as item_type, m.movie_key,
+           null::int as recommended_city_key, null::int as recommended_city_mood_key,
+           row_number() over (
+               partition by r.request_id
+               order by m.tmdb_rating desc nulls last, m.vote_count desc nulls last, m.movie_key
+           ) as rank_in_type
     from requests r
     join {{ ref('dim_movie') }} m on m.movie_mood_code = r.target_code
     where r.target_code <> 'UNKNOWN'
-),
-items as (
-    -- Take one film per known year before taking a second from any year.
-    select request_id, 'movie' as item_type, movie_key,
-           null::int as recommended_city_key, null::int as recommended_city_mood_key,
-           row_number() over (
-               partition by request_id
-               order by release_year is null, rank_in_year, release_year desc, movie_key
-           ) as rank_in_type
-    from movie_candidates
+    union all
+    select request_id, 'movie', movie_key, null, null,
+           row_number() over (partition by request_id order by rank_in_mood, draw)
+    from mixed_movies
     union all
     -- Suggest another city with the target mood on the request date.
     select r.request_id, 'city', null, c.city_key, cm.mood_key,
@@ -50,7 +60,7 @@ select r.request_id,
        i.item_type, r.reco_mode, r.weather_group, r.date_key, r.user_key,
        r.current_city_key, r.city_mood_key, r.user_mood_key, target.mood_key as target_mood_key,
        i.movie_key, i.recommended_city_key, i.recommended_city_mood_key,
-       i.rank_in_type::int, 1 as recommendation_count, 1.0::float as match_score,
+       i.rank_in_type::int, 1 as recommendation_count, case when r.target_code <> 'UNKNOWN' then 1.0::float end as match_score,
        null::int as is_clicked, null::int as is_accepted, null::int as user_rating
 from requests r
 join items i on i.request_id = r.request_id
