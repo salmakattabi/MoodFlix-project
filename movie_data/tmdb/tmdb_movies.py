@@ -15,7 +15,7 @@ def discover_window(client, first, last):
     params = {
         'primary_release_date.gte': first.isoformat(),
         'primary_release_date.lte': last.isoformat(),
-        'include_adult': 'true', 'include_video': 'true',
+        'include_adult': 'false', 'include_video': 'true',
         'language': 'en-US', 'sort_by': 'primary_release_date.asc',
     }
     def fetch_page(page):
