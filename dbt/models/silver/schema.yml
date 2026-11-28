@@ -48,3 +48,49 @@ models:
               arguments:
                 to: ref('dim_mood')
                 field: mood_code
+
+  - name: stg_events
+    description: "Upcoming OpenAgenda events of our cities (latest fetch), cleaned and classified."
+    columns:
+      - name: event_uid
+        data_tests: [unique, not_null]
+      - name: insee_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_cities')
+                field: insee_code
+      - name: category
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['work', 'sport', 'music', 'show', 'games', 'party', 'market', 'culture', 'other']
+      - name: status_id
+        description: "1 = scheduled, 2 = re-scheduled (postponed, full and cancelled are removed)."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2]
+                quote: false
+
+seeds:
+  - name: event_categories
+    description: "Event categories: label, emoji, mood (same codes as dim_mood)."
+    columns:
+      - name: category
+        data_tests: [unique, not_null]
+      - name: event_mood_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_mood')
+                field: mood_code
+  - name: event_punchlines
+    description: "Sarcastic sentences shown with an event, 3 per category. {city} = city name."
+    columns:
+      - name: category
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('event_categories')
+                field: category

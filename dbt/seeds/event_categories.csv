@@ -1,0 +1,10 @@
+category,category_label,emoji,event_mood_code,priority,is_recommended
+work,Jobs & training,💼,UNKNOWN,0,false
+sport,Sport,⚽,JOYFUL,1,true
+music,Music,🎵,JOYFUL,2,true
+show,Shows,😂,JOYFUL,3,true
+games,Games & meetups,🎲,JOYFUL,4,true
+party,Party,🎉,JOYFUL,5,true
+market,Markets & good deals,🧺,JOYFUL,6,true
+culture,Culture,🖼️,CALM,7,true
+other,Other,✨,CALM,8,true

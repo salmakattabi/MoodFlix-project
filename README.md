@@ -81,3 +81,5 @@ Salma Kattabi and Gao Quanleyi
 Movie ingestion, labeling and Airflow setup: [Movie pipeline](README_movies.md).
 
 Weather & cities pipeline (Airflow + dbt): [Weather pipeline](README_weather.md).
+
+Events pipeline (Airflow + dbt, sarcastic recommendations): [Events pipeline](README_events.md).

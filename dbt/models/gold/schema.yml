@@ -34,3 +34,21 @@ models:
     columns:
       - name: date_key
         data_tests: [unique, not_null]
+
+  - name: city_events_upcoming
+    description: >
+      Events still to come in our cities, ready for the app: shown for the user's city
+      and for the city we suggest to visit. One row per event, with a deterministic
+      sarcastic punchline.
+    columns:
+      - name: event_uid
+        data_tests: [unique, not_null]
+      - name: city_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_city')
+                field: city_key
+      - name: punchline
+        data_tests: [not_null]

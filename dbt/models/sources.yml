@@ -15,3 +15,10 @@ sources:
         columns:
           - name: insee_code
             data_tests: [not_null]
+      - name: events_raw
+        description: "OpenAgenda events of our cities, one row per event per daily fetch (raw JSON)."
+        columns:
+          - name: event_uid
+            data_tests: [not_null]
+          - name: insee_code
+            data_tests: [not_null]

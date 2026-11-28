@@ -8,6 +8,9 @@ seed-paths: ["seeds"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
+flags:
+  send_anonymous_usage_stats: false   # no telemetry
+
 models:
   moodflix:
     silver:
@@ -20,3 +23,4 @@ models:
 seeds:
   moodflix:
     +schema: silver            # reference data loaded from CSV
+    +full_refresh: true        # tiny tables: always rebuilt from the CSV (columns may change)
