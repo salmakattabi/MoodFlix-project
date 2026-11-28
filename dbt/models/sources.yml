@@ -1,0 +1,17 @@
+version: 2
+
+sources:
+  - name: bronze
+    description: "Raw data loaded by the Airflow DAGs (ingest_cities, ingest_weather)."
+    schema: bronze
+    tables:
+      - name: cities_raw
+        description: "Top-N French cities from the API Géo, one row per city per monthly load."
+        columns:
+          - name: insee_code
+            data_tests: [not_null]
+      - name: weather_raw
+        description: "Raw Open-Meteo answer, one row per city per daily fetch (8 days per row)."
+        columns:
+          - name: insee_code
+            data_tests: [not_null]

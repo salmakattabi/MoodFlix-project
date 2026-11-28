@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: dim_mood
+    description: "Shared mood vocabulary (role-playing dimension of the star schema)."
+    columns:
+      - name: mood_key
+        data_tests: [unique, not_null]
+      - name: mood_code
+        data_tests:
+          - unique
+          - accepted_values:
+              arguments:
+                values: ['UNKNOWN', 'JOYFUL', 'CALM', 'TENSE', 'MELANCHOLIC']
+      - name: opposite_mood_code
+        description: "Used by option 2 (opposite of city mood) and 'change my mood'."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_mood')
+                field: mood_code
+
+  - name: dim_city
+    description: "French cities (top N by population). Stable surrogate key, key 0 = not applicable."
+    columns:
+      - name: city_key
+        data_tests: [unique, not_null]
+      - name: insee_code
+        description: "Official INSEE code, natural key."
+        data_tests: [unique, not_null]
+
+  - name: dim_date
+    description: "Calendar 2026-2027, key YYYYMMDD, key 0 = unknown."
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]

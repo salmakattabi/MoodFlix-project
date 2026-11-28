@@ -1,0 +1,50 @@
+version: 2
+
+models:
+  - name: stg_cities
+    description: "Clean list of cities (latest monthly load). One row per city."
+    columns:
+      - name: insee_code
+        description: "Official INSEE code (text, keeps leading zero)."
+        data_tests: [unique, not_null]
+      - name: latitude
+        data_tests: [not_null]
+      - name: longitude
+        data_tests: [not_null]
+
+  - name: stg_weather_daily
+    description: "Daily weather per city. One row per city per day, latest fetch wins."
+    columns:
+      - name: city_day_key
+        description: "insee_code + date, e.g. 75056_20261128."
+        data_tests: [unique, not_null]
+      - name: weather_group
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['clear', 'cloudy', 'fog', 'drizzle', 'rain', 'snow', 'storm']
+      - name: sunshine_hours
+        description: "Sunshine in HOURS (API gives seconds)."
+        data_tests: [not_null]
+
+  - name: city_mood_daily
+    description: "Mood of each city for each day, computed from the weather rules."
+    columns:
+      - name: city_day_key
+        data_tests: [unique, not_null]
+      - name: insee_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_cities')
+                field: insee_code
+      - name: city_mood_code
+        description: "Same codes as gold.dim_mood."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['JOYFUL', 'CALM', 'TENSE', 'MELANCHOLIC']
+          - relationships:
+              arguments:
+                to: ref('dim_mood')
+                field: mood_code

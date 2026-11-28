@@ -1,0 +1,6 @@
+mood_key,mood_code,mood_label,mood_description,valence,energy,is_good_mood,opposite_mood_code,typical_weather,typical_genres
+0,UNKNOWN,Unknown,Mood not given or not applicable,neutral,neutral,false,UNKNOWN,,
+1,JOYFUL,Joyful / energetic,"Happy, full of energy, wants fun and action",positive,high,true,MELANCHOLIC,"Sunny, dry","Comedy, Animation, Adventure, Musical"
+2,CALM,Calm / cosy,"Relaxed, peaceful, wants something soft",positive,low,true,TENSE,"Dry, mixed sun and clouds","Romance, Family, Documentary"
+3,TENSE,Tense / thrilling,"Nervous, agitated, wants adrenaline",negative,high,false,CALM,"Storm, strong wind, extreme heat","Horror, Thriller, Action, Crime"
+4,MELANCHOLIC,Melancholic / gloomy,"Sad, low energy, nostalgic",negative,low,false,JOYFUL,"Rain or no sun","Drama, War"

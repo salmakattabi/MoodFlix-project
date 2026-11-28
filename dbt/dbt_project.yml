@@ -1,0 +1,22 @@
+name: moodflix
+version: "1.0.0"
+profile: moodflix
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  moodflix:
+    silver:
+      +schema: silver          # tables created in schema "silver"
+      +materialized: table
+    gold:
+      +schema: gold            # star schema tables
+      +materialized: table
+
+seeds:
+  moodflix:
+    +schema: silver            # reference data loaded from CSV
