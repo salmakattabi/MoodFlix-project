@@ -4,8 +4,7 @@ Queries: [`queries.sql`](queries.sql). Results computed on **29/11/2026** on the
 warehouse (300 cities, 30 days of weather history, 10,012 movies, 4,799 upcoming events).
 
 The business questions were **rewritten for Project 2**: the scope moved from Lyon only
-to the **300 largest cities of metropolitan France**, and events were added. Each question
-keeps the spirit of a Project 1 question (in brackets).
+to the **300 largest cities of metropolitan France**, and events were added.
 
 Run them:
 
@@ -17,7 +16,6 @@ Get-Content analysis\queries.sql | docker compose exec -T warehouse psql -P page
 ---
 
 ## Q1. What is the mood of French cities today, and which regions are the happiest?
-*(P1: "What is the overall mood of Lyon at a given time?")*
 
 | Mood | Cities | % |
 |---|---|---|
@@ -46,7 +44,6 @@ Provence and Brittany are fully JOYFUL. The mood of a city changes quickly with 
 weather: the day before, 9 cities out of 10 were JOYFUL.
 
 ## Q2. Which weather factors drive the city mood? (last 30 days)
-*(P1: "What are the most influential urban factors for estimating Lyon's mood?")*
 
 | Mood | City-days | Sun (h) | Rain (mm) | Wind (km/h) | Max temp (°C) | Most frequent sky |
 |---|---|---|---|---|---|---|
@@ -84,7 +81,6 @@ Aix-en-Provence) was the happiest this month; the north-east and centre-east (Di
 Mulhouse, Besançon, Grenoble, Metz) the gloomiest.
 
 ## Q4. Movies matching the current mood of a city, and movies of the opposite mood (Lyon)
-*(P1: "Which movies best reflect / do not match Lyon's current mood?")*
 
 Lyon is CALM today, so its opposite is TENSE (ranking: Bayesian TMDB rating).
 
@@ -124,7 +120,6 @@ now tops the TENSE list.
 Montpellier; Draguignan and Marseille combine sun and the most outings this week.
 
 ## Q6. How do data availability and quality affect the recommendations?
-*(P1: "How does the availability of urban data affect mood estimation and recommendations?")*
 
 | Movies: step | Movies |
 |---|---|
