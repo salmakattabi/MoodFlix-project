@@ -45,8 +45,12 @@ else if(group==='rain'){clouds(8,'#9aa4af',[-50,110]);drops(130,[14,26],[.6,1.1]
 else if(group==='storm'){clouds(9,'#6f7884',[-60,100]);drops(170,[18,30],[.45,.8]);piece('flash')}
 else if(group==='snow'){clouds(5,'#eef2f6',[-40,120]);for(let i=0;i<90;i++)piece('flake',{left:rnd(-5,105)+'vw','--d':rnd(3,8)+'px',animationDuration:rnd(7,14)+'s',animationDelay:-rnd(0,14)+'s'})}}
 async function showWeather(code){const box=el('today');box.hidden=true;box.replaceChildren();setSky(null);if(!code)return;
-try{const r=await fetch('/weather?city='+code);if(!r.ok)throw Error();const w=await r.json();setSky(w.weather_group);
-add(box,'span',(icons[w.weather_group]||'❔')+' '+Math.round(w.temp_max_c)+'°','big');add(box,'b',el('city').selectedOptions[0].dataset.name+' today · '+w.weather_group);add(box,'small',wline(w));add(box,'b','City mood: '+labels[w.city_mood]);box.hidden=false}
+try{const r=await fetch('/weather?city='+code);if(!r.ok)throw Error();const w=await r.json();
+// The WMO code of the day = its WORST hour: "rain" can mean one short shower with 0 mm.
+// The sky follows what the day really looks like (rain mm, sun hours), like the mood rules.
+let g=w.weather_group;if((g==='rain'||g==='drizzle')&&w.precipitation_mm<0.5)g=w.sunshine_hours>=5?'clear':'cloudy';
+const label=g===w.weather_group?g:g+' (a few drops possible)';setSky(g);
+add(box,'span',(icons[g]||'❔')+' '+Math.round(w.temp_max_c)+'°','big');add(box,'b',el('city').selectedOptions[0].dataset.name+' today · '+label);add(box,'small',wline(w));add(box,'b','City mood: '+labels[w.city_mood]);box.hidden=false}
 catch{add(box,'small','No weather for this city yet.');box.hidden=false}}
 el('city').onchange=()=>{reset();el('submit').disabled=!el('city').value;showWeather(el('city').value);el('loc').textContent=el('city').value?'You are in '+el('city').selectedOptions[0].dataset.name+'.':'Where are you? Allow location or pick your city.'};
 function locate(){if(!navigator.geolocation){el('loc').textContent='Location is not available in this browser: pick your city.';return}
