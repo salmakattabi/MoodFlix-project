@@ -130,8 +130,7 @@ Movie labels from the movie pipeline are lowercase (`joyful`, …); compare with
 
 ## Integration notes
 
-* This stack uses its own warehouse database `moodflix` (port 5433). To merge with the
-  movie pipeline into the shared `lyonflix` database, point `WAREHOUSE_*` to it:
-  bronze tables have different names (`cities_raw`, `weather_raw` vs `movies`), no clash.
+* Everything shares ONE warehouse database `moodflix` (port 5433): weather, cities,
+  events and movies bronze tables have different names, no clash.
 * `dim_city` has no `climate_type` / `is_coastal` (no source); it has department,
   region, population and `is_current_top_n` instead.

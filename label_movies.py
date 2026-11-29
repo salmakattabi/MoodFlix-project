@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 from pymongo import MongoClient
 
 MOODS = {"joyful", "melancholic", "calm", "tense", "unknown"}
-PROMPT = """Label movies for LyonFlix's mood-based movie picker. You receive two fields, genres and overview.
+PROMPT = """Label movies for MoodFlix's mood-based movie picker. You receive two fields, genres and overview.
 Choose the dominant emotion viewers are likely to feel for most of the movie. Use only these fields.
 Do not draw on the title, familiarity with a franchise, or prior knowledge of the movie.
 
@@ -116,7 +116,7 @@ def main():
     with MongoClient(os.getenv("MONGO_HOST", "localhost"), int(os.getenv("MONGO_PORT", "27019")),
                      username=os.environ["MONGO_USER"], password=os.environ["MONGO_PASSWORD"],
                      authSource="admin", serverSelectionTimeoutMS=4000) as client:
-        label_history(client.lyonflix.movies)
+        label_history(client.moodflix.movies)
 
 
 

@@ -66,7 +66,7 @@ def main():
     with MongoClient('mongodb://127.0.0.1:27019', username=user,
                      password=password, authSource='admin',
                      serverSelectionTimeoutMS=5000) as client:
-        db = client['lyonflix']
+        db = client['moodflix']
         collection = db['movies']
         collection.create_index('tmdb_id', unique=True)
         inserted = matched = modified = 0

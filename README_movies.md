@@ -23,7 +23,7 @@ python import_movies.py --limit 0
 ```
 
 Open http://localhost:8082 and sign in using `WEB_USER` and `WEB_PASSWORD`.
-The movies are in database `lyonflix`, collection `movies`.
+The movies are in database `moodflix`, collection `movies`.
 The MongoDB port on the host is 27019; it must be available.
 
 Imports use a unique `tmdb_id` index and upserts, so reruns do not duplicate movies.

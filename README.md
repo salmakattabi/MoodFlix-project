@@ -21,6 +21,8 @@ cities of metropolitan France** from real weather, and recommends **movies**, **
 | — | Adult titles removed from the movie catalogue (official TMDB list + keywords) |
 | — | Second movie-labeling pass with an LLM (92.3 % agreement on validation) |
 | — | Events with **sarcastic punchlines** that push users to go out |
+| Separate scripts per teammate | **One daily Airflow DAG** (5 task groups + dbt) and **one** `docker compose` for everything |
+| — | **Demo web app**: locates you, shows today's weather as an animated background, recommends |
 
 ## The app, in 4 options
 
@@ -32,7 +34,17 @@ cities of metropolitan France** from real weather, and recommends **movies**, **
 | `CHANGE_USER_MOOD` | the **opposite** of the mood the user typed |
 
 Moods: **JOYFUL**, **CALM**, **TENSE**, **MELANCHOLIC** (opposites: JOYFUL ↔ MELANCHOLIC,
-CALM ↔ TENSE). Each answer also suggests **a city to visit** whose mood that day is the
+CALM ↔ TENSE). The city mood of a day comes from its weather, first rule that matches:
+
+| City mood | Rule |
+|---|---|
+| TENSE | storm at any hour, or wind ≥ 50 km/h, or max temperature ≥ 35 °C |
+| MELANCHOLIC | rain ≥ 2 mm, or less than 1 h of sunshine |
+| JOYFUL | sunshine ≥ 5 h and rain < 1 mm |
+| CALM | everything else |
+
+The sky shown to the user (`weather_group`: clear, cloudy, rain…) is the **most frequent
+sky of the daytime hours** (08:00–19:59, hourly codes), not the worst hour of the day. Each answer also suggests **a city to visit** whose mood that day is the
 target mood, and the **events** of the user's city and of that city.
 
 ## 🏗️ Architecture
@@ -187,7 +199,11 @@ incremental dbt models with unique keys).
 ## 🎬 Demo web app
 
 http://localhost:8090: the browser asks for your location and MoodFlix takes the nearest
-of the 300 cities (or you pick your city in the list). Choose one of the 4 options; for
+of the 300 cities (or you pick your city in the list). Today's weather of that city is shown
+as an **animated background** (sun and rays, drifting clouds, rain drops on a grey sky,
+lightning, snowflakes, fog) with one line: temperatures, rain, sunshine, wind and the city
+mood, so you can decide to go **with** your city's mood or **against** it.
+Choose one of the 4 options; for
 "Keep my mood" / "Change my mood", describe how you feel and the LLM reads your mood.
 The app shows 5 movies, a city to visit and the upcoming events of both cities with their
 sarcastic punchline. It reads the gold tables with the same rules as `fact_recommendation`
@@ -197,12 +213,12 @@ and writes nothing (the fact table holds the simulated request history).
 
 * Airflow **quality checks** before loading: expected counts, no duplicates, valid codes,
   plausible values (temperatures, rain, sunshine, wind), coordinates inside France.
-* **103 dbt tests**: keys unique / not null, accepted values, relationships between facts
+* **104 dbt tests**: keys unique / not null, accepted values, relationships between facts
   and dimensions, and custom tests (no adult movie recommended, recommended movie mood =
   target mood, a movie row has no city and vice versa).
 * Findings that changed the design (details in the pipeline READMEs):
   overseas communes slipping through the first filter, the daily WMO code describing the
-  worst hour of the day, 2,087 adult titles in the movie catalogue, 22 % professional events,
+  worst hour of the day (a 0 mm shower made the whole day "rain": we now use hourly codes), 2,087 adult titles in the movie catalogue, 22 % professional events,
   40 % of movies labeled `unknown` by the first labeler.
 
 ## 📊 Results

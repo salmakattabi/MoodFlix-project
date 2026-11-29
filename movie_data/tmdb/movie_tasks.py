@@ -65,7 +65,7 @@ def label_batch():
 
     rows = json.loads(batch_path("fetched").read_text(encoding="utf-8"))
     with mongo_client() as client:
-        movies = client[os.environ.get("MOVIES_MONGO_DATABASE", "lyonflix")]["movies"]
+        movies = client[os.environ.get("MOVIES_MONGO_DATABASE", "moodflix")]["movies"]
         ids = [row["tmdb_id"] for row in rows]
         existing_ids = set(movies.distinct("tmdb_id", {"tmdb_id": {"$in": ids}}))
     new_rows = [row for row in rows if row["tmdb_id"] not in existing_ids]
@@ -80,7 +80,7 @@ def store_movies(batch):
     rows = json.loads(batch_path("labeled").read_text(encoding="utf-8"))
     operations = [UpdateOne({"tmdb_id": row["tmdb_id"]}, {"$setOnInsert": row}, upsert=True) for row in rows]
     with mongo_client() as client:
-        movies = client[os.environ.get("MOVIES_MONGO_DATABASE", "lyonflix")]["movies"]
+        movies = client[os.environ.get("MOVIES_MONGO_DATABASE", "moodflix")]["movies"]
         movies.create_index("tmdb_id", unique=True)
         result = movies.bulk_write(operations) if operations else None
     inserted = result.upserted_count if result else 0
@@ -93,7 +93,7 @@ def load_movies_to_postgres(batch):
     from label_movies import MOODS
 
     with mongo_client() as mongo:
-        movies = mongo[os.environ.get("MOVIES_MONGO_DATABASE", "lyonflix")]["movies"]
+        movies = mongo[os.environ.get("MOVIES_MONGO_DATABASE", "moodflix")]["movies"]
         with psycopg2.connect(connect_timeout=15) as pg, pg.cursor() as cur:
             cur.execute("CREATE SCHEMA IF NOT EXISTS bronze")
             cur.execute("""
