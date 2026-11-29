@@ -95,6 +95,9 @@ flowchart LR
 
 Details of each pipeline: [weather & cities](README_weather.md) · [events](README_events.md) · [movies](README_movies.md) · [star schema](README_star_schema.md).
 
+<img width="1917" height="991" alt="image" src="https://github.com/user-attachments/assets/1600f125-4462-422b-83a5-314a9e704150" />
+*Daily run of `moodflix_daily`: five ingestion groups, then the dbt build.*
+
 ### Star schema (gold)
 
 ```mermaid
