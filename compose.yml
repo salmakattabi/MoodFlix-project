@@ -1,20 +1,17 @@
-# ------------------------------------------------------------
 # MoodFlix - the whole project in ONE Docker Compose file
 # Run (from this folder):   docker compose up -d --build
 # Stop (keeps the data):    docker compose stop
-# ------------------------------------------------------------
 #   warehouse     : PostgreSQL, our data (bronze / silver / gold)  localhost:5433
 #   airflow-db    : PostgreSQL for Airflow's own metadata
 #   airflow       : Airflow 3 standalone + dbt                     http://localhost:8080
 #   mongo         : MongoDB, source database of the movies          localhost:27019
 #   mongo-express : web UI for MongoDB                              http://localhost:8082
 #   demo          : MoodFlix demo web app                           http://localhost:8090
-# Settings and secrets come from .env (copy .env.example), never committed.
-# ------------------------------------------------------------
+
 name: moodflix
 
 x-warehouse-env: &warehouse-env
-  # dbt (dbt/profiles.yml) and the movie tasks / demo (libpq PG* variables)
+
   WAREHOUSE_HOST: warehouse
   WAREHOUSE_USER: ${WAREHOUSE_USER}
   WAREHOUSE_PASSWORD: ${WAREHOUSE_PASSWORD}
@@ -24,7 +21,7 @@ x-warehouse-env: &warehouse-env
   PGDATABASE: ${WAREHOUSE_DB}
   PGUSER: ${WAREHOUSE_USER}
   PGPASSWORD: ${WAREHOUSE_PASSWORD}
-  # LLM: movie labels (DAGs) and "describe your mood" (demo)
+ 
   LLM_API_KEY: ${LLM_API_KEY:-}
   LLM_BASE_URL: ${LLM_BASE_URL:-}
   LLM_MODEL: ${LLM_MODEL:-}
@@ -89,7 +86,7 @@ services:
     restart: on-failure
 
   airflow:
-    build: ./docker/airflow              # Airflow 3.3.2 + dbt + pymongo
+    build: ./docker/airflow             
     image: moodflix-airflow:3.3.2
     command: standalone
     depends_on:
@@ -104,21 +101,21 @@ services:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@airflow-db:5432/${AIRFLOW_DB_NAME}
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
-      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # local only: no login screen
-      AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"          # new DAG files seen in 30 s
-      # Connection to our warehouse, usable in DAGs as conn_id "warehouse"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"  
+      AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"         
+ 
       AIRFLOW_CONN_WAREHOUSE: postgresql://${WAREHOUSE_USER}:${WAREHOUSE_PASSWORD}@warehouse:5432/${WAREHOUSE_DB}
-      # Project parameter, readable in DAGs as Variable "top_n_cities"
+  
       AIRFLOW_VAR_TOP_N_CITIES: ${TOP_N_CITIES:-300}
       DBT_PROFILES_DIR: /opt/airflow/dbt
-      # movie branch (MongoDB + TMDB)
+
       MONGO_USER: ${MONGO_USER}
       MONGO_PASSWORD: ${MONGO_PASSWORD}
       MOVIES_MONGO_HOST: mongo
       TMDB_READ_ACCESS_TOKEN: ${TMDB_READ_ACCESS_TOKEN:-}
       PYTHONPATH: /opt/moodflix:/opt/moodflix/tmdb:/opt/airflow/dags
     ports:
-      - "8080:8080"                      # Airflow UI on http://localhost:8080
+      - "8080:8080"                      
     volumes:
       - ./dags:/opt/airflow/dags
       - ./dbt:/opt/airflow/dbt
@@ -128,12 +125,12 @@ services:
     restart: unless-stopped
 
   demo:
-    image: moodflix-airflow:3.3.2        # same image (FastAPI, uvicorn, psycopg2 included)
+    image: moodflix-airflow:3.3.2        
     depends_on:
       warehouse:
         condition: service_healthy
       airflow:
-        condition: service_started       # the airflow service builds the image
+        condition: service_started       
     environment:
       <<: *warehouse-env
     entrypoint: ["python", "-m", "uvicorn"]
