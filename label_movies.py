@@ -1,4 +1,3 @@
-"""Label the newest 12,000 MongoDB movies released in 2016–2026."""
 import json
 import os
 from pathlib import Path
