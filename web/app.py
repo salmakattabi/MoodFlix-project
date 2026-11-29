@@ -1,6 +1,8 @@
 """MoodFlix demo web app (http://localhost:8090).
 
 Read-only: it queries the gold / silver tables built by dbt and never writes to them.
+Location: the browser asks for the user's position (geolocation) and we take the
+nearest of our cities; the user can also pick the city in a list.
 The 4 options are the same as in the warehouse (silver.sim_requests):
   MATCH_CITY        target = mood of the user's city today (real weather)
   OPPOSITE_CITY     target = opposite of the city mood
@@ -28,7 +30,7 @@ MOVIES_PER_REQUEST = 5
 
 
 class Choice(BaseModel):
-    user: str = Field(max_length=10)
+    city: str = Field(min_length=5, max_length=5)          # INSEE code
     mode: Literal["MATCH_CITY", "OPPOSITE_CITY", "KEEP_USER_MOOD", "CHANGE_USER_MOOD"]
     feeling: str = Field(default="", max_length=500)
 
@@ -81,12 +83,31 @@ def index():
     return FileResponse(Path(__file__).with_name("index.html"))
 
 
-@app.get("/users")
-def users():
+@app.get("/cities")
+def cities():
     with connect() as db, db.cursor() as cur:
-        cur.execute("""select user_id, user_name, home_city_name from gold.dim_user
-                       where user_key > 0 order by user_key limit 50""")
+        cur.execute("""select insee_code, city_name, department_code from gold.dim_city
+                       where is_current_top_n order by city_name""")
         return cur.fetchall()
+
+
+@app.get("/nearest")
+def nearest(lat: float, lon: float):
+    """Nearest of our cities to the user's position (great-circle distance)."""
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise HTTPException(422, "Invalid position.")
+    with connect() as db, db.cursor() as cur:
+        cur.execute("""
+            select insee_code, city_name,
+                   round((2 * 6371 * asin(sqrt(
+                       power(sin(radians(latitude - %(lat)s) / 2), 2)
+                       + cos(radians(%(lat)s)) * cos(radians(latitude))
+                         * power(sin(radians(longitude - %(lon)s) / 2), 2))))::numeric, 1) as km
+            from gold.dim_city
+            where is_current_top_n
+            order by km limit 1""", {"lat": lat, "lon": lon})
+        code, name, km = cur.fetchone()
+        return {"insee_code": code, "city_name": name, "distance_km": float(km)}
 
 
 @app.post("/recommend")
@@ -100,15 +121,13 @@ def recommend(choice: Choice):
     with connect() as db, db.cursor() as cur:
         # 1. the user's city and its mood today (latest weather day not in the future)
         cur.execute("""
-            select u.home_insee_code, u.home_city_name, w.weather_date, w.city_mood_code,
-                   w.weather_group
-            from gold.dim_user u
-            join silver.city_mood_daily w on w.insee_code = u.home_insee_code
-            where u.user_id = %s and w.weather_date <= current_date
-            order by w.weather_date desc limit 1""", (choice.user,))
+            select w.insee_code, w.city_name, w.weather_date, w.city_mood_code, w.weather_group
+            from silver.city_mood_daily w
+            where w.insee_code = %s and w.weather_date <= current_date
+            order by w.weather_date desc limit 1""", (choice.city,))
         context = cur.fetchone()
         if not context:
-            raise HTTPException(404, "No weather data for this user's city yet.")
+            raise HTTPException(404, "No weather data for this city yet.")
         home_code, home_name, day, city_mood, weather_group = context
 
         # 2. target mood

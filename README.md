@@ -186,7 +186,8 @@ incremental dbt models with unique keys).
 
 ## 🎬 Demo web app
 
-http://localhost:8090: pick a (simulated) user, choose one of the 4 options; for
+http://localhost:8090: the browser asks for your location and MoodFlix takes the nearest
+of the 300 cities (or you pick your city in the list). Choose one of the 4 options; for
 "Keep my mood" / "Change my mood", describe how you feel and the LLM reads your mood.
 The app shows 5 movies, a city to visit and the upcoming events of both cities with their
 sarcastic punchline. It reads the gold tables with the same rules as `fact_recommendation`
