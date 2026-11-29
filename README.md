@@ -127,30 +127,8 @@ Details: [README_star_schema.md](README_star_schema.md).
 
 ### dbt lineage
 
-```mermaid
-flowchart LR
-    cr[bronze.cities_raw] --> sc[stg_cities] --> dc[dim_city]
-    wr[bronze.weather_raw] --> sw[stg_weather_daily] --> cm[city_mood_daily]
-    sc --> cm
-    er[bronze.events_raw] --> se[stg_events] --> ce[city_events_upcoming]
-    dc --> ce
-    mv[bronze.movies] --> sm[stg_movies] --> dm[dim_movie]
-    ad[bronze.tmdb_adult_ids] --> sm
-    ll[bronze.movie_mood_llm] --> la[llm_label_agreement] --> dm
-    ll --> dm
-    seeds[seeds: moods, event_categories, event_punchlines] --> dmo[dim_mood]
-    seeds --> ce
-    dd[dim_date]
-    du[dim_user]
-    dc --> du
-    du --> sr[sim_requests]
-    cm --> sr
-    sr --> f[fact_recommendation]
-    dm --> f
-    dc --> f
-    dmo --> f
-    cm --> f
-```
+<img width="1795" height="607" alt="image" src="https://github.com/user-attachments/assets/866d9f24-e72b-43e4-8373-e778545c3f58" />
+
 
 ## 🔎 Meet the data
 
@@ -210,6 +188,9 @@ Choose one of the 4 options; for
 The app shows 5 movies, a city to visit and the upcoming events of both cities with their
 sarcastic punchline. It reads the gold tables with the same rules as `fact_recommendation`
 and writes nothing (the fact table holds the simulated request history).
+
+<img width="1891" height="981" alt="image" src="https://github.com/user-attachments/assets/75960802-f0e5-4ee3-bc15-ba2de2258735" />
+
 
 ## ✅ Data quality & tests
 
