@@ -1,10 +1,10 @@
-# MoodFlix : what should France watch (or do) tonight? 🍿
+# MoodFlix : What should France watch (or do) tonight ? 🍿
 
-"*What if your city's mood could decide what you watch tonight… or tell you to go out instead?*"
+"*What if your city's mood could decide what you watch tonight… or tell you to go out instead ?*"
 
-- 🌧️ Rainy in Brest? Here is a cosy movie. ☀️ Sunny in Marseille? Here is a comedy… or a match downtown.
-- 😢 Feeling down and want to change your mood? MoodFlix picks the opposite vibe, and maybe a city to visit.
-- 🛋️ Too long on the couch? MoodFlix sends you sarcastic reminders that real life has concerts too.
+- 🌧️ Rainy in Brest ? Here is a cosy movie. ☀️ Sunny in Marseille ? Here is a comedy… or a match downtown.
+- 😢 Feeling down and want to change your mood ? MoodFlix picks the opposite vibe, and maybe a city to visit.
+- 🛋️ Too long on the couch ? MoodFlix sends you sarcastic reminders that real life has concerts too.
 
 MoodFlix is a **data engineering project**: it estimates the daily **mood of the 300 largest
 cities of metropolitan France** from real weather, and recommends **movies**, **events** and
