@@ -2,11 +2,11 @@
 --  MoodFlix — analytical queries (Project 2)
 --  Project 1 covered Lyon only. Project 2 now includes the 300 largest
 --  cities in metropolitan France and their upcoming events.
---  recommendation logic (real weather, cities, movies) over simulated requests;
---  simulated user behaviour (clicks, ratings) is deliberately NOT analysed.
+--  Q1–Q6 use real data only. Q7 analyses the recommendation logic
+--  (real weather, cities, movies) over simulated requests; simulated
+--  user behaviour (clicks, ratings) is deliberately NOT analysed.
 --  Run (PowerShell): Get-Content analysis\queries.sql | docker compose exec -T warehouse psql -P pager=off -U moodflix -d moodflix
 -- =====================================================================
-
 \echo
 \echo '=== Q1. What is the mood of French cities today, and which regions are the happiest?'
 \echo '--- Q1a. Number of cities per mood today'
