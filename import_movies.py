@@ -1,4 +1,3 @@
-"""Import movies: default 100 rows; pass --limit 0 for the full CSV."""
 import argparse
 import csv
 import gzip
@@ -49,7 +48,6 @@ def main():
     if not user or not password:
         raise ValueError('Set MONGO_USER and MONGO_PASSWORD in the project .env')
 
-    # Validate selected rows before writing to MongoDB.
     opener = gzip.open if args.csv.suffix == '.gz' else open
     movies = {}
     with opener(args.csv, 'rt', encoding='utf-8-sig', newline='') as stream:
@@ -72,7 +70,7 @@ def main():
         inserted = matched = modified = 0
         for start in range(0, len(movies), 1000):
             batch = movies[start:start + 1000]
-            # Only update source fields, preserving any additional fields.
+         
             result = collection.bulk_write([
                 UpdateOne({'tmdb_id': m['tmdb_id']}, {'$set': m}, upsert=True)
                 for m in batch
@@ -80,7 +78,7 @@ def main():
             inserted += result.upserted_count
             matched += result.matched_count
             modified += result.modified_count
-        # Verify only imported fields; existing labels may also be present.
+        
         verified = 0
         for start in range(0, len(movies), 1000):
             expected = {m['tmdb_id']: m for m in movies[start:start + 1000]}
