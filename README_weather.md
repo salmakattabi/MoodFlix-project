@@ -133,7 +133,7 @@ The data is processed through the silver and gold layers before being used by th
 | gold | `dim_city` | One row per city | Incremental model with stable `city_key` values. Existing cities keep their keys, new cities get the next available key, and cities outside the top N remain with `is_current_top_n = false`. Key 0 represents not applicable. |
 | gold | `dim_date` | One row per day (2026–2027) | Uses `YYYYMMDD` as the key. Key 0 represents an unknown date. |
 
-The models are documented in `models/*/schema.yml`. There are 33 tests covering unique and non-null keys, accepted values for weather groups and moods, and relationships between cities and moods.
+The models are documented in `models/*/schema.yml`. There are 104 tests covering unique and non-null keys, accepted values for weather groups and moods, and relationships between cities and moods.
 
 ## Mood Classification
 
