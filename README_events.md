@@ -66,8 +66,7 @@ written in French. Category codes, labels, punchlines and date labels are in Eng
 | culture | Culture | exposition, musée, vernissage, visite, photographie, art, collection, conférence | CALM | yes |
 | other | Other | no keyword found | CALM | yes |
 
-**How the rules were tuned on real data.** First run: `autre` (now `other`) was the largest category
-(1,650 of 4,911 events, 34 %). A sample of 40 of them showed that about half were
+**How the rules were tuned on real data.** First run: `autre` (now `other`) was the largest category. A sample of 40 of them showed that about half were
 **professional events** (job forums, temp agencies, training, seminars), which do not fit
 "go out and have fun": they now get the category `work` and are excluded from the app.
 The others were real outings with missing keywords (techno nights, Ionesco's play,
