@@ -1,0 +1,166 @@
+"""MoodFlix demo web app (http://localhost:8090).
+
+Read-only: it queries the gold / silver tables built by dbt and never writes to them.
+The 4 options are the same as in the warehouse (silver.sim_requests):
+  MATCH_CITY        target = mood of the user's city today (real weather)
+  OPPOSITE_CITY     target = opposite of the city mood
+  KEEP_USER_MOOD    target = mood the user describes (classified by the LLM)
+  CHANGE_USER_MOOD  target = opposite of the mood the user describes
+Movies: recommendable movies (adult titles removed) of the target mood, the 300 best of
+that mood by Bayesian TMDB rating, shuffled a little (same rule as fact_recommendation).
+City to visit: another city whose mood today is the target mood (else a JOYFUL city).
+Events: upcoming events of both cities, with their sarcastic punchline.
+"""
+import os
+from contextlib import closing
+from pathlib import Path
+from typing import Literal
+
+import psycopg2
+import requests
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+app = FastAPI(title="MoodFlix demo")
+MOODS = {"JOYFUL", "CALM", "TENSE", "MELANCHOLIC", "UNKNOWN"}
+MOVIES_PER_REQUEST = 5
+
+
+class Choice(BaseModel):
+    user: str = Field(max_length=10)
+    mode: Literal["MATCH_CITY", "OPPOSITE_CITY", "KEEP_USER_MOOD", "CHANGE_USER_MOOD"]
+    feeling: str = Field(default="", max_length=500)
+
+
+MOOD_PROMPT = """You read a short message (any language) where a person says how they feel.
+Return the person's CURRENT dominant mood as exactly one label:
+- JOYFUL: happy, excited, celebrating, full of energy
+- CALM: relaxed, peaceful, quietly content
+- TENSE: stressed, worried, angry, nervous, under pressure
+- MELANCHOLIC: sad, lonely, nostalgic, tired and low
+- UNKNOWN: unrelated text or not enough evidence
+Judge from reactions and situations too, not only from emotion words.
+Examples:
+"I got the job!!! calling everyone" -> JOYFUL
+"Sunday, tea, a blanket, nothing to do" -> CALM
+"Exam tomorrow, I keep checking my notes and can't sleep" -> TENSE
+"Found old photos of my grandmother, sat on the floor for an hour" -> MELANCHOLIC
+"I went to the supermarket" -> UNKNOWN
+Return only the label."""
+
+
+def classify_mood(text: str) -> str:
+    if not text.strip():
+        raise HTTPException(422, "Tell us how you feel first.")
+    if not os.environ.get("LLM_API_KEY"):
+        raise HTTPException(503, "No LLM configured (LLM_API_KEY in .env).")
+    try:
+        response = requests.post(
+            os.environ["LLM_BASE_URL"].rstrip("/") + "/chat/completions",
+            headers={"Authorization": "Bearer " + os.environ["LLM_API_KEY"]},
+            json={"model": os.environ["LLM_MODEL"], "temperature": 0,
+                  "messages": [{"role": "system", "content": MOOD_PROMPT},
+                               {"role": "user", "content": text}]},
+            timeout=60)
+        response.raise_for_status()
+        code = response.json()["choices"][0]["message"]["content"].strip().upper().strip(".")
+        if code not in MOODS:
+            raise ValueError(code)
+        return code
+    except (requests.RequestException, ValueError, KeyError, IndexError, AttributeError):
+        raise HTTPException(502, "Mood detection is temporarily unavailable. Please try again.")
+
+
+def connect():
+    return closing(psycopg2.connect(""))     # PGHOST, PGUSER... come from the environment
+
+
+@app.get("/")
+def index():
+    return FileResponse(Path(__file__).with_name("index.html"))
+
+
+@app.get("/users")
+def users():
+    with connect() as db, db.cursor() as cur:
+        cur.execute("""select user_id, user_name, home_city_name from gold.dim_user
+                       where user_key > 0 order by user_key limit 50""")
+        return cur.fetchall()
+
+
+@app.post("/recommend")
+def recommend(choice: Choice):
+    user_mood = "UNKNOWN"
+    if choice.mode in ("KEEP_USER_MOOD", "CHANGE_USER_MOOD"):
+        user_mood = classify_mood(choice.feeling)
+        if user_mood == "UNKNOWN":
+            raise HTTPException(422, "We could not read a mood in that. Tell us a bit more?")
+
+    with connect() as db, db.cursor() as cur:
+        # 1. the user's city and its mood today (latest weather day not in the future)
+        cur.execute("""
+            select u.home_insee_code, u.home_city_name, w.weather_date, w.city_mood_code,
+                   w.weather_group
+            from gold.dim_user u
+            join silver.city_mood_daily w on w.insee_code = u.home_insee_code
+            where u.user_id = %s and w.weather_date <= current_date
+            order by w.weather_date desc limit 1""", (choice.user,))
+        context = cur.fetchone()
+        if not context:
+            raise HTTPException(404, "No weather data for this user's city yet.")
+        home_code, home_name, day, city_mood, weather_group = context
+
+        # 2. target mood
+        base = city_mood if choice.mode in ("MATCH_CITY", "OPPOSITE_CITY") else user_mood
+        target = base
+        if choice.mode in ("OPPOSITE_CITY", "CHANGE_USER_MOOD"):
+            cur.execute("select opposite_mood_code from gold.dim_mood where mood_code = %s", (base,))
+            target = cur.fetchone()[0]
+
+        # 3. movies: same ranking rule as gold.fact_recommendation (live random here)
+        cur.execute("""
+            with quality as (
+                select movie_key, title, release_year, genres, mood_source,
+                       (coalesce(vote_count, 0) / (coalesce(vote_count, 0) + 500.0)) * coalesce(tmdb_rating, 6.0)
+                       + (500.0 / (coalesce(vote_count, 0) + 500.0)) * 6.0 as q
+                from gold.dim_movie
+                where is_recommendable and movie_mood_code = %s
+                order by q desc limit 300
+            )
+            select title, release_year, replace(genres, '|', ', '), mood_source
+            from quality order by q + 1.5 * random() desc limit %s""",
+            (target, MOVIES_PER_REQUEST))
+        movies = [dict(title=t, year=y, genres=g, source=s) for t, y, g, s in cur.fetchall()]
+
+        # 4. a city to visit: target mood today, else a JOYFUL city
+        cur.execute("""
+            select c.insee_code, c.city_name, c.region_name, w.city_mood_code
+            from silver.city_mood_daily w
+            join gold.dim_city c on c.insee_code = w.insee_code and c.is_current_top_n
+            where w.weather_date = %s and w.insee_code <> %s
+              and w.city_mood_code in (%s, 'JOYFUL')
+            order by (w.city_mood_code = %s) desc, random() limit 1""",
+            (day, home_code, target, target))
+        city = cur.fetchone()
+
+        # 5. upcoming events of both cities (punchline included)
+        events = []
+        for role, code, name in (("current", home_code, home_name),
+                                 ("destination", city[0] if city else None, city[1] if city else None)):
+            if code is None:
+                continue
+            cur.execute("""
+                select emoji, title, date_label, venue_name, event_url, punchline
+                from gold.city_events_upcoming
+                where insee_code = %s and ends_at_local >= now() at time zone 'Europe/Paris'
+                order by display_rank limit 3""", (code,))
+            events.append({"role": role, "city": name, "items": cur.fetchall()})
+
+    return {
+        "day": day.isoformat(), "home_city": home_name, "city_mood": city_mood,
+        "weather_group": weather_group, "user_mood": user_mood, "target": target,
+        "movies": movies,
+        "city": None if not city else dict(name=city[1], region=city[2], mood=city[3]),
+        "events": events,
+    }

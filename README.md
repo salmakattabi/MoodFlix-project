@@ -1,87 +1,251 @@
-# MoodFlix : Urban Data-Driven Movie Recommendations
-"*What if Lyon's mood could decide what you watch tonight ? 🍿*"
+# MoodFlix : what should France watch (or do) tonight? 🍿
 
-- 🌧️ Rainy day? 🚇 Metro strike? 🎉 Too many events downtown ?
-- Don't worry, LyonFlix is here to find out whether Lyon is having its main-character moment… or just needs a movie night. 🎭
+"*What if your city's mood could decide what you watch tonight… or tell you to go out instead?*"
 
-## What's the idea ?
-LyonFlix is a data engineering project that connects the dots between city life and cinema.
+- 🌧️ Rainy in Brest? Here is a cosy movie. ☀️ Sunny in Marseille? Here is a comedy… or a match downtown.
+- 😢 Feeling down and want to change your mood? MoodFlix picks the opposite vibe, and maybe a city to visit.
+- 🛋️ Too long on the couch? MoodFlix sends you sarcastic reminders that real life has concerts too.
 
-We combine urban data local events, weather conditions, public transport disruptions with movie information to estimate Lyon's current mood and explore which films match it best.
+MoodFlix is a **data engineering project**: it estimates the daily **mood of the 300 largest
+cities of metropolitan France** from real weather, and recommends **movies**, **events** and
+**cities to visit** that match (or change) that mood.
 
-Because let's be honest: a sunny day in Parc de la Tête d'Or and a rainy day with transport disruptions don't exactly give the same vibes. ☀️🌧️
+## What changed since Project 1
 
-## Objectives 
-- Collect and integrate data from multiple sources.
-- Analyze local events, weather conditions, and public transport disruptions.
-- I dentify urban factors that may influence the estimated mood of Lyon.
-- Design a structured database for analytical queries.
-- Explore movie recommendations based on the estimated city mood.
-- Evaluate the impact of data availability and quality on the results.
+| Project 1 (brief) | Project 2 (built) |
+|---|---|
+| Lyon only | **300 largest cities** of metropolitan France (API Géo, > 27,500 inhabitants) |
+| Weather, events, public transport, movies | Weather, events, movies, cities; **transport dropped** (no open real-time source for 300 cities) |
+| Planned star schema `FACT_CITY_MOOD` + `DIM_TRANSPORT`… | Built star schema `fact_recommendation` + 5 dimensions |
+| 5 questions about Lyon | **7 questions** about French cities ([results](analysis/RESULTS.md)) |
+| — | Adult titles removed from the movie catalogue (official TMDB list + keywords) |
+| — | Second movie-labeling pass with an LLM (92.3 % agreement on validation) |
+| — | Events with **sarcastic punchlines** that push users to go out |
 
-## Business Questions 
-1. What is the overall mood of Lyon at a given time ?
-2. What are the most influential urban factors for estimating Lyon's mood ?
-3. Which movies best reflect Lyon's current mood ?
-4. Which movies do not match Lyon's current mood ?
-5. How does the availability of urban data affect mood estimation and movie recommendations ?
+## The app, in 4 options
 
-## Meet the Data 
-Local events : Festivals, cultural activities, and what's happening around town.
-Weather : Sunshine, rain, clouds, and the occasional mood killer.
-Public transport : Service alerts and disruptions that can change the daily vibe.
-Movie Data : Ratings, genres, descriptions, and potential movie-night candidates.
+| Option | The movies we recommend have… |
+|---|---|
+| `MATCH_CITY` | the **same mood** as the user's city today |
+| `OPPOSITE_CITY` | the **opposite mood** of the city (sunny city → melancholic movie) |
+| `KEEP_USER_MOOD` | the mood the user **typed** |
+| `CHANGE_USER_MOOD` | the **opposite** of the mood the user typed |
 
-## 🏗️ Behind the Scenes 
+Moods: **JOYFUL**, **CALM**, **TENSE**, **MELANCHOLIC** (opposites: JOYFUL ↔ MELANCHOLIC,
+CALM ↔ TENSE). Each answer also suggests **a city to visit** whose mood that day is the
+target mood, and the **events** of the user's city and of that city.
 
-No magic here. Just data engineering. 🪄
+## 🏗️ Architecture
 
-Our planned star schema organizes the data into a central fact table and several dimension tables:
-FACT_CITY_MOOD — trying to make sense of the city's vibe.
-DIM_DATE — because timing matters.
-DIM_WEATHER — sunny-side-up or rainy-day energy?
-DIM_EVENT — what's happening in Lyon?
-DIM_MOVIE — the movie universe.
-DIM_TRANSPORT — smooth commute or plot twist?
+```mermaid
+flowchart LR
+    subgraph Sources
+        G[API Géo<br/>French communes]
+        W[Open-Meteo<br/>daily weather]
+        E[OpenAgenda<br/>public events]
+        T[TMDB<br/>movies + official adult list]
+        M[(MongoDB<br/>movies)]
+        L[DeepSeek LLM<br/>mood labels]
+    end
+    subgraph Airflow["Airflow: DAG moodflix_daily (06:00 UTC) + manual DAG"]
+        D1[cities]
+        D2[weather]
+        D3[events]
+        D4[adult_list]
+        D5[movies]
+        D6[label_movies_llm<br/>manual]
+        R[refresh_warehouse<br/>dbt build]
+    end
+    subgraph Postgres["PostgreSQL warehouse"]
+        B[(bronze<br/>raw JSON)]
+        S[(silver<br/>clean, moods)]
+        GO[(gold<br/>star schema)]
+    end
+    G --> D1 --> B
+    W --> D2 --> B
+    E --> D3 --> B
+    T --> D4 --> B
+    T --> D5 --> M --> D5 --> B
+    L --> D6 --> B
+    D2 & D3 & D4 & D5 --> R
+    B -- dbt --> S -- dbt --> GO
+    GO --> APP[Demo web app<br/>localhost:8090]
+```
 
-## 🛠️ Our Tech Stack
-- 🐍 **Python** collecting and preparing the data.
-- 🐼 **Pandas** making messy datasets behave.
-- 🍃 **MongoDB** storing flexible, semi-structured urban data.
-- 🐘 **PostgreSQL** organizing our data into a structured star schema.
-- 🧮 **SQL & MongoDB Query Language (MQL)** asking the important questions in two different ways.
-- 🐳 **Docker** because *"it works on my machine"* isn't a deployment strategy.
-- 📓 **Jupyter Notebook** experimenting before things get serious.
-- 🐙 **Git & GitHub** keeping track of our progress and our mistakes.
-  
-## The Plot 
-1. Collect the data.
-2. Clean up the mess.
-3. Connect the different sources.
-4. Build the database and star schema.
-5. Run SQL queries and investigate the results.
-6. Estimate Lyon's mood using available indicators.
-7. Explore mood-based movie recommendations.
-8. Evaluate what works, what doesn't, and what the data refuses to tell us.
+* **One daily DAG**, `moodflix_daily`: five task groups load **bronze** (raw API answers
+  kept as JSONB, quality checks before loading, idempotent delete + insert per run date).
+  Weather and events wait for the cities.
+* Its last task, `refresh_warehouse`, runs `dbt build` (all **silver** and **gold**
+  models + all tests) **only if every group succeeded**, so a broken source never
+  publishes half-updated tables.
+* Manual DAGs: `label_movies_llm` (second labeling pass) and `movies_replay`
+  (movies of one past release day).
 
-## The Expected Finale 
-By the end of the project, we aim to have:
-- A collection of integrated urban and movie datasets.
-- A structured PostgreSQL database.
-- SQL queries answering our five business questions.
-- An analysis of the factors associated with Lyon's estimated mood.
-- A movie recommendation approach based on urban context.
-- An honest assessment of data quality and missing information.
+### Star schema (gold)
 
+```mermaid
+erDiagram
+    DIM_DATE  ||--o{ FACT_RECOMMENDATION : date_key
+    DIM_USER  ||--o{ FACT_RECOMMENDATION : user_key
+    DIM_CITY  ||--o{ FACT_RECOMMENDATION : "current / recommended city"
+    DIM_MOVIE ||--o{ FACT_RECOMMENDATION : movie_key
+    DIM_MOOD  ||--o{ FACT_RECOMMENDATION : "city / user / target / recommended city mood"
+    FACT_RECOMMENDATION {
+        string recommendation_id PK
+        string request_id
+        string item_type "MOVIE or CITY"
+        string reco_mode
+        string weather_group
+        float match_score
+        int is_clicked
+        int is_accepted
+        int user_rating
+    }
+    DIM_CITY { int city_key PK  string city_name  string region_name  int population }
+    DIM_MOVIE { int movie_key PK  string title  string genres  string movie_mood_code  string mood_source }
+    DIM_MOOD { int mood_key PK  string mood_code  string opposite_mood_code }
+    DIM_USER { int user_key PK  string age_group  string home_city_name }
+    DIM_DATE { int date_key PK  date full_date  string season }
+```
 
-# Team 
-Two Students :
-Salma Kattabi and Gao Quanleyi
+Grain: **one row = one recommended item** (a movie or a city) in one app request.
+Details: [README_star_schema.md](README_star_schema.md).
 
-Movie ingestion, labeling and Airflow setup: [Movie pipeline](README_movies.md).
+### dbt lineage
 
-Weather & cities pipeline (Airflow + dbt): [Weather pipeline](README_weather.md).
+```mermaid
+flowchart LR
+    cr[bronze.cities_raw] --> sc[stg_cities] --> dc[dim_city]
+    wr[bronze.weather_raw] --> sw[stg_weather_daily] --> cm[city_mood_daily]
+    sc --> cm
+    er[bronze.events_raw] --> se[stg_events] --> ce[city_events_upcoming]
+    dc --> ce
+    mv[bronze.movies] --> sm[stg_movies] --> dm[dim_movie]
+    ad[bronze.tmdb_adult_ids] --> sm
+    ll[bronze.movie_mood_llm] --> la[llm_label_agreement] --> dm
+    ll --> dm
+    seeds[seeds: moods, event_categories, event_punchlines] --> dmo[dim_mood]
+    seeds --> ce
+    dd[dim_date]
+    du[dim_user]
+    dc --> du
+    du --> sr[sim_requests]
+    cm --> sr
+    sr --> f[fact_recommendation]
+    dm --> f
+    dc --> f
+    dmo --> f
+    cm --> f
+```
 
-Events pipeline (Airflow + dbt, sarcastic recommendations): [Events pipeline](README_events.md).
+## 🔎 Meet the data
 
-Star schema, movies cleaning and recommendation fact table: [Star schema](README_star_schema.md).
+| Source | What | Access | Refresh |
+|---|---|---|---|
+| [API Géo](https://geo.api.gouv.fr) | 300 largest communes: INSEE code, region, population, coordinates | open, no key | monthly |
+| [Open-Meteo](https://open-meteo.com) | daily weather code, temperature, rain, sunshine, wind (yesterday + 7 days) | open, no key | daily |
+| [OpenAgenda](https://public.opendatasoft.com/explore/dataset/evenements-publics-openagenda/) | public events of the next 14 days | open, no key | daily |
+| [TMDB](https://www.themoviedb.org) | 12,085 US/UK movies 2010–2026 (via MongoDB) + official daily list of adult titles | token / open export | daily |
+| DeepSeek (LLM) | mood labels of movies | API key | manual |
+
+## 🚀 How to run
+
+Requirements: Docker Desktop. On Windows, use PowerShell, from the repository folder.
+Everything (warehouse, Airflow + dbt, MongoDB, demo app) is in **one** `compose.yml`.
+
+1. Create your settings: `copy .env.example .env`, then replace every `replace_me`
+   (passwords, TMDB token, LLM key).
+2. Start everything: `docker compose up -d --build`
+3. Load the labeled movie snapshot into the warehouse (once):
+   ```
+   docker compose cp movie_data\bronze_movies.dump warehouse:/tmp/bronze_movies.dump
+   docker compose exec warehouse psql -U moodflix -d moodflix -c "CREATE SCHEMA IF NOT EXISTS bronze"
+   docker compose exec warehouse pg_restore --single-transaction --no-owner --no-privileges -U moodflix -d moodflix /tmp/bronze_movies.dump
+   ```
+4. Open Airflow at http://localhost:8080, activate `moodflix_daily` and trigger it
+   (first time: **Trigger with config** `{"past_days": 31}` to get 30 days of weather history).
+5. Optionally trigger `label_movies_llm` (second mood pass with the LLM), then
+   `moodflix_daily` again (or `docker compose exec airflow dbt build --project-dir /opt/airflow/dbt`).
+6. Open the demo at http://localhost:8090.
+
+| Service | Address |
+|---|---|
+| Airflow | http://localhost:8080 (no login, local mode) |
+| Demo web app | http://localhost:8090 |
+| Mongo Express | http://localhost:8082 (`WEB_USER` / `WEB_PASSWORD`) |
+| Warehouse (PostgreSQL) | `localhost:5433` (`WAREHOUSE_USER` / `WAREHOUSE_DB`) |
+
+Stop with `docker compose stop` (data kept). Details of the movie pipeline (MongoDB import,
+historical labeling): [README_movies.md](README_movies.md).
+
+**Parameters:** `TOP_N_CITIES` (`.env`), `events_horizon_days`, `weather_past_days`
+(Airflow variables), simulation and LLM gate (dbt vars in `dbt/dbt_project.yml`).
+**Idempotency:** the DAG can be re-run for the same day without duplicates
+(`max_active_runs=1`, delete + insert per run date, movies keyed by TMDB id,
+incremental dbt models with unique keys).
+
+## 🎬 Demo web app
+
+http://localhost:8090: pick a (simulated) user, choose one of the 4 options; for
+"Keep my mood" / "Change my mood", describe how you feel and the LLM reads your mood.
+The app shows 5 movies, a city to visit and the upcoming events of both cities with their
+sarcastic punchline. It reads the gold tables with the same rules as `fact_recommendation`
+and writes nothing (the fact table holds the simulated request history).
+
+## ✅ Data quality & tests
+
+* Airflow **quality checks** before loading: expected counts, no duplicates, valid codes,
+  plausible values (temperatures, rain, sunshine, wind), coordinates inside France.
+* **103 dbt tests**: keys unique / not null, accepted values, relationships between facts
+  and dimensions, and custom tests (no adult movie recommended, recommended movie mood =
+  target mood, a movie row has no city and vice versa).
+* Findings that changed the design (details in the pipeline READMEs):
+  overseas communes slipping through the first filter, the daily WMO code describing the
+  worst hour of the day, 2,087 adult titles in the movie catalogue, 22 % professional events,
+  40 % of movies labeled `unknown` by the first labeler.
+
+## 📊 Results
+
+7 analytical questions on real data: [analysis/RESULTS.md](analysis/RESULTS.md)
+(queries: [analysis/queries.sql](analysis/queries.sql)). Highlights on 28/11/2026:
+
+* 9 cities out of 10 were JOYFUL; only Brittany and Normandy stayed melancholic.
+* Over 30 days, Perpignan was the happiest large city (77 % joyful days), Dijon the gloomiest.
+* For a sunny week, go to Provence: Draguignan and Marseille combine 7 sunny days and 50+ events.
+* 17 % of the movie catalogue was pornographic; the LLM pass raised recommendable movies
+  from 7,171 to 9,057.
+
+## 📸 Screenshots
+
+| Daily DAG `moodflix_daily` (5 task groups, then dbt build) | Demo web app |
+|---|---|
+| ![moodflix_daily](docs/screenshots/airflow_moodflix_daily.png) | ![demo](docs/screenshots/demo.png) |
+
+## 📚 Documentation
+
+| Part | README |
+|---|---|
+| Weather & cities pipeline | [README_weather.md](README_weather.md) |
+| Events pipeline (and punchlines) | [README_events.md](README_events.md) |
+| Star schema, movie cleaning, LLM labels, simulation | [README_star_schema.md](README_star_schema.md) |
+| Movie pipeline (TMDB, MongoDB, daily movies, labeling) | [README_movies.md](README_movies.md) |
+| Analytical queries and results | [analysis/RESULTS.md](analysis/RESULTS.md) |
+| Model documentation | `dbt/models/**/schema.yml` |
+
+## 🛠️ Tech stack
+
+🐍 Python · 🌬️ Apache Airflow 3 · 🧱 dbt · 🐘 PostgreSQL 16 · 🍃 MongoDB · 🐳 Docker · ⚡ FastAPI ·
+🤖 DeepSeek LLM · 🐙 Git & GitHub
+
+## Team
+
+Salma Kattabi and Gao Quanleyi.
+
+* **Salma Kattabi:** cities, weather and events pipelines, warehouse (bronze / silver / gold),
+  dbt models and tests, movie cleaning and second labeling pass, star schema, simulation,
+  analytical queries.
+* **Gao Quanleyi:** movie pipeline (TMDB extraction, MongoDB, first mood labeling, daily
+  movie tasks, labeled movie snapshot), single daily DAG and single Docker Compose,
+  demo web app.
+
+Contribution percentages and the AI conversations used are listed in the report.

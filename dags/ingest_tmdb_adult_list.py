@@ -1,31 +1,29 @@
 """
-DAG: ingest_tmdb_adult_list
+Task group: adult_list   (part of the DAG moodflix_daily)
 ---------------------------
 Source  : TMDB daily ID export of ADULT movies (files.tmdb.org, no key):
           adult_movie_ids_MM_DD_YYYY.json.gz, one JSON object per line,
           published every day around 08:00 UTC, kept 3 months by TMDB.
 Target  : warehouse.bronze.tmdb_adult_ids (full snapshot, replaced at each run)
-Schedule: every day at 08:30 UTC
+Schedule: every day at 06:00 UTC (takes the latest published file, up to 3 days back)
 Why     : the movie pipeline downloads TMDB with include_adult=true; dbt uses this
           OFFICIAL list (plus a keyword safety net) to remove adult titles from dim_movie.
 
-Steps: create_bronze_table -> download_list -> quality_check -> load_bronze -> dbt_build
+Steps: create_bronze_table -> download_list -> quality_check -> load_bronze
 """
 from __future__ import annotations
 
 import gzip
 import io
 import json
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 
 import requests
-from airflow.sdk import dag, get_current_context, task
+from airflow.sdk import get_current_context, task, task_group
 from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.providers.standard.operators.bash import BashOperator
 
 EXPORT_URL = "https://files.tmdb.org/p/exports/adult_movie_ids_{day:%m_%d_%Y}.json.gz"
 WAREHOUSE_CONN_ID = "warehouse"
-DBT_PROJECT_DIR = "/opt/airflow/dbt"
 DAYS_BACK = 3                 # if today's file is not published yet, take a recent one
 MIN_EXPECTED_IDS = 100_000    # 146,403 on 28/11/2026: far fewer means a broken file
 
@@ -65,16 +63,7 @@ def check_list(rows: list[dict]) -> None:
 # ---------------------------------------------------------------------------
 # DAG
 # ---------------------------------------------------------------------------
-@dag(
-    dag_id="ingest_tmdb_adult_list",
-    schedule="30 8 * * *",                # every day at 08:30 UTC (file ready ~08:00 UTC)
-    start_date=datetime(2026, 11, 28),
-    catchup=False,
-    max_active_runs=1,
-    default_args={"retries": 2, "retry_delay": timedelta(minutes=10)},
-    tags=["moodflix", "bronze", "movies", "safety"],
-    doc_md=__doc__,
-)
+@task_group(group_id="adult_list")
 def ingest_tmdb_adult_list():
 
     @task
@@ -133,13 +122,4 @@ def ingest_tmdb_adult_list():
     created = create_bronze_table()
     data = download_list()
     created >> data
-    loaded = load_bronze(quality_check(data))
-
-    dbt_build = BashOperator(
-        task_id="dbt_build",
-        bash_command=f"dbt build --project-dir {DBT_PROJECT_DIR} --profiles-dir {DBT_PROJECT_DIR}",
-    )
-    loaded >> dbt_build
-
-
-ingest_tmdb_adult_list()
+    load_bronze(quality_check(data))

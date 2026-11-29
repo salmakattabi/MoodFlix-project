@@ -5,10 +5,10 @@ from their weather. It provides the "City is feeling" part of MoodFlix and the
 `dim_city`, `dim_mood` and `dim_date` dimensions of the star schema.
 
 ```
-API Géo (cities) ──► Airflow ingest_cities  (monthly) ──► bronze.cities_raw
-Open-Meteo       ──► Airflow ingest_weather (daily)   ──► bronze.weather_raw
+API Géo (cities) ──► Airflow moodflix_daily, group cities  ──► bronze.cities_raw
+Open-Meteo       ──► Airflow moodflix_daily, group weather ──► bronze.weather_raw
                                                            │
-                                   dbt build (last task of ingest_weather)
+                              dbt build (last task of moodflix_daily)
                                                            ▼
                      silver.stg_cities, silver.stg_weather_daily, silver.city_mood_daily
                      gold.dim_city, gold.dim_mood, gold.dim_date
@@ -18,7 +18,7 @@ Open-Meteo       ──► Airflow ingest_weather (daily)   ──► bronze.wea
 
 | Source | Content | Access | Update |
 |---|---|---|---|
-| [API Géo](https://geo.api.gouv.fr/decoupage-administratif/communes) | All French communes: INSEE code, name, department, region, population, centre coordinates | REST, JSON, no key | Monthly |
+| [API Géo](https://geo.api.gouv.fr/decoupage-administratif/communes) | All French communes: INSEE code, name, department, region, population, centre coordinates | REST, JSON, no key | Daily (the list changes very rarely) |
 | [Open-Meteo](https://open-meteo.com/en/docs) | Daily weather: WMO code, min/max temperature, precipitation, sunshine, max wind | REST, JSON, no key (free non-commercial tier: 10,000 calls/day) | Daily |
 
 All 300 cities are requested in **one** Open-Meteo call (comma-separated coordinates),
@@ -28,27 +28,27 @@ far below the free-tier limit.
 
 Requirements: Docker Desktop.
 
-1. Copy `.env.example` to `.env` and set the passwords of the weather section.
-2. From the repository root:
-   ```
-   docker compose -f compose.weather.yml up -d --build
-   ```
-3. Open Airflow at http://localhost:8080 (no login in local mode).
-4. Activate and trigger `ingest_cities` first, then `ingest_weather`.
-5. The warehouse is reachable on `localhost:5433` (database/user from `.env`).
+The whole project runs from the single `compose.yml` (see the main README).
 
-The weather stack is in its own compose file so that it does not clash with
-`compose.yml` (MongoDB, movies). `name: moodflix` keeps the same Docker volumes.
+1. Copy `.env.example` to `.env` and set the passwords.
+2. From the repository root: `docker compose up -d --build`
+3. Open Airflow at http://localhost:8080 (no login in local mode).
+4. Activate and trigger `moodflix_daily` (first time: config `{"past_days": 31}`).
+5. The warehouse is reachable on `localhost:5433` (database/user from `.env`).
 
 Useful commands:
 ```
-docker compose -f compose.weather.yml exec airflow dbt build --project-dir /opt/airflow/dbt
-docker compose -f compose.weather.yml exec warehouse psql -P pager=off -U moodflix -d moodflix
+docker compose exec airflow dbt build --project-dir /opt/airflow/dbt
+docker compose exec warehouse psql -P pager=off -U moodflix -d moodflix
 ```
 
-## Airflow DAGs
+## Airflow task groups (DAG `moodflix_daily`, every day at 06:00 UTC)
 
-### `ingest_cities` — monthly
+The cities and weather steps are two task groups of the daily DAG (files
+`dags/ingest_cities.py` and `dags/ingest_weather.py`). The DAG ends with ONE
+`refresh_warehouse` task (`dbt build`) that runs only if every group succeeded.
+
+### group `cities`
 `create_bronze_table` → `extract_top_cities` → `quality_check` → `load_bronze`
 
 * Downloads all communes, keeps metropolitan France (department code on 2 characters:
@@ -57,17 +57,17 @@ docker compose -f compose.weather.yml exec warehouse psql -P pager=off -U moodfl
 * Quality checks: exactly N cities, no duplicate INSEE code, INSEE code = 5-character
   text, coordinates inside metropolitan France, population > 0.
 
-### `ingest_weather` — every day at 06:00 UTC
-`create_bronze_table` → `read_cities` → `fetch_weather` → `quality_check` → `load_bronze` → `dbt_build`
+### group `weather` — after `cities`
+`create_bronze_table` → `read_cities` → `get_past_days` → `fetch_weather` → `quality_check` → `load_bronze`
 
 * Requests yesterday + today + 6 days of forecast (8 days) for every city.
 * Quality checks: one answer per city, 8 days per city, no null value,
   −40 °C ≤ min ≤ max ≤ 50 °C, precipitation ≥ 0, sunshine in [0, 86 400] s,
   wind in [0, 250] km/h, known WMO code, returned grid point close to the city.
 * 2 retries (2 min apart) if the API is down.
-* Last task runs `dbt build`: all models and all dbt tests.
+* Then `refresh_warehouse` runs `dbt build`: all models and all dbt tests.
 
-Both DAGs use `max_active_runs=1` and are **idempotent**: a run deletes and re-inserts
+The DAG uses `max_active_runs=1` and every group is **idempotent**: a run deletes and re-inserts
 the rows of its own date in one transaction, so re-running a day never duplicates data.
 
 ## dbt models
@@ -106,7 +106,7 @@ Movie labels from the movie pipeline are lowercase (`joyful`, …); compare with
 * `bronze.cities_raw`: 300 cities. #1 Paris (2,103,778 inhabitants), #300 La Teste-de-Buch (27,566).
 * Two runs on the same day → still 300 rows (idempotency checked).
 * `bronze.weather_raw`: 300 rows per fetch day; `silver.city_mood_daily`: 2,400 rows (300 cities × 8 days).
-* `dbt build`: 33 / 33 PASS. Full `ingest_weather` run: ~16 s.
+* `dbt build`: 33 / 33 PASS. Weather steps: ~16 s.
 * Mood on 28/11/2026, 10 largest cities: 9 `JOYFUL` (dry, 5.9–9 h of sunshine), Nantes `CALM` (1.7 mm, 2.8 h).
 
 ## Data-quality findings

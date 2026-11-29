@@ -6,7 +6,7 @@ parts of the project meet in the warehouse.
 
 | Dimension | Built from | Rows | Notes |
 |---|---|---|---|
-| `dim_city` | API Géo (`ingest_cities`) | 300 + key 0 | stable `city_key`, see README_weather.md |
+| `dim_city` | API Géo (group `cities`) | 300 + key 0 | stable `city_key`, see README_weather.md |
 | `dim_mood` | seed `moods.csv` | 5 | JOYFUL, CALM, TENSE, MELANCHOLIC, UNKNOWN + opposite mood |
 | `dim_date` | generated | 2026–2027 + key 0 | |
 | `dim_movie` | `bronze.movies` (movie pipeline) | see below | adult titles removed, mood completed |
@@ -15,11 +15,11 @@ parts of the project meet in the warehouse.
 ## Loading the movie pipeline into the warehouse
 
 The movie teammate's labeled snapshot `movie_data/bronze_movies.dump` (12,085 movies)
-is restored into the same warehouse. On Windows PowerShell, `<` redirection does not
-exist, so the file is copied into the container first:
+is restored into the same warehouse (once). On Windows PowerShell, `<` redirection does not
+exist, so the file is copied into the container first (from the repository root):
 
 ```
-docker compose cp ..\MoodFlix-repo\movie_data\bronze_movies.dump warehouse:/tmp/bronze_movies.dump
+docker compose cp movie_data\bronze_movies.dump warehouse:/tmp/bronze_movies.dump
 docker compose exec warehouse pg_restore --single-transaction --no-owner --no-privileges -U moodflix -d moodflix /tmp/bronze_movies.dump
 ```
 
@@ -33,8 +33,8 @@ mostly pornographic titles, and the labeler had given some of them a mood
 **Rule.** A movie is removed when **either**:
 
 1. it is in TMDB's **official list of adult movies** — daily export
-   `adult_movie_ids_MM_DD_YYYY.json.gz`, loaded every day by the DAG
-   `ingest_tmdb_adult_list` into `bronze.tmdb_adult_ids` (146,403 adult movies in
+   `adult_movie_ids_MM_DD_YYYY.json.gz`, loaded every day by the task group
+   `adult_list` of `moodflix_daily` into `bronze.tmdb_adult_ids` (146,403 adult movies in
    TMDB on 28/11/2026; **2,079 of our 12,085 movies**), **or**
 2. our **keyword score** says so (macro `adult_score`): unambiguous terms count 2,
    ambiguous ones count 1; adult if score ≥ 2, or ≥ 1 without any genre.
@@ -173,8 +173,9 @@ and checksums after a second `dbt build`). Behaviour figures (click rates…) de
 simulation, not real users; they are only used to show that the model answers the
 analytical questions.
 
-The weather history needed for 30 days of requests was backfilled once with
-`ingest_weather` triggered with config `{"past_days": 31}` (Open-Meteo allows 92 days).
+The weather history needed for 30 days of requests was backfilled once by triggering
+the weather pipeline with config `{"past_days": 31}` (today: trigger `moodflix_daily`
+with this config; Open-Meteo allows 92 days).
 
 ### Tests on the fact table
 

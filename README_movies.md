@@ -1,12 +1,12 @@
-# Local movie database
+# Movie pipeline (TMDB → MongoDB → warehouse)
 
 Requirements: Docker Desktop and Python 3.10 or newer.
 
-1. Create a local `.env` with MONGO_USER, MONGO_PASSWORD, WEB_USER, WEB_PASSWORD and MOVIES_PGPASSWORD. Never commit `.env`.
+1. Create a local `.env` from `.env.example` (MONGO_USER, MONGO_PASSWORD, WEB_USER, WEB_PASSWORD...). Never commit `.env`.
 2. Start Docker Desktop, then run these commands from the repository root:
 
 ```sh
-docker compose up -d
+docker compose up -d mongo mongo-express
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -15,7 +15,7 @@ python import_movies.py
 
 On Windows, activate with `.venv\Scripts\activate` instead.
 
-The historical CSV is in `movie_data/tmdb/output/`. Use `--csv PATH` for another CSV or gzip file.
+The historical CSV is `movie_data/tmdb_us_uk_2010-01-01_2026-09-30.csv.gz`. Use `--csv PATH` for another CSV or gzip file.
 It imports 100 movies by default. To import all movies:
 
 ```sh
@@ -36,47 +36,38 @@ Stopping containers preserves volumes; `docker compose down -v` deletes the data
 
 ## Daily TMDB movie updates with Airflow
 
-From the lyonFlix directory, configure MONGO_USER and MONGO_PASSWORD in .env
-and set LLM_MODEL, LLM_BASE_URL, LLM_API_KEY and MOVIES_PGPASSWORD in .env, plus TMDB_READ_ACCESS_TOKEN in movie_data/tmdb/.env. Keep both files local.
-The existing CSV covers releases through 2026-09-30. To seed that history,
-use the full import above. Enable the daily branch with:
+The movie branch is the task group `movies` of the daily DAG `moodflix_daily`
+(code in `movie_data/tmdb/movie_tasks.py`), started by the project's single `compose.yml`.
+Set `TMDB_READ_ACCESS_TOKEN`, `MONGO_*` and `LLM_*` in the root `.env`
+(the token can also be put in `movie_data/tmdb/.env`). Keep both files local.
 
-```sh
-docker compose -f compose.yml -f compose.movies-airflow.yml up -d --build movies-postgres movies-airflow
-docker compose -f compose.yml -f compose.movies-airflow.yml exec movies-airflow airflow dags unpause lyonflix_movies
-```
+Every day at 06:00 UTC the group takes the movies released the previous UTC day:
+`fetch_movies` discovers all pages, checks US/GB production country, validates
+movie IDs and titles; `label_movies` gives a mood to the new movies only (LLM);
+`store_movies` upserts them into MongoDB (unique `tmdb_id`); `load_bronze` copies them
+into `bronze.movies` of the warehouse. An empty table receives all MongoDB movies with
+valid mood labels; later runs insert the missing movies of the processed release date.
+Run-specific JSON batches are kept in a Docker volume for task retries.
 
-Wait for Airflow startup and DAG discovery before unpausing. The local Airflow UI
-is at http://localhost:8083. See the movies-airflow container log for standalone
-login details. Once enabled, Airflow fills missing UTC release days starting
-2026-10-01, one run at a time. Each run discovers all pages, checks US/GB
-production country, validates movie IDs and titles, then skips IDs already present in lyonflix.movies. Only new movies receive a mood and are inserted. Run-specific JSON batches
-are retained in the Airflow volume for task retries. Task output
-reports discovered, accepted, inserted and skipped_existing counts. For a replay, trigger
-the DAG with JSON configuration `{"release_date":"2026-10-01"}`.
-This tracks release dates. Replay a release day to pick up late catalog additions. The team warehouse can consume
-this MongoDB collection in its Postgres Bronze ingestion task.
-
-After update_movies succeeds, load_movies_to_postgres copies the movies into
-bronze.movies in database lyonflix. An empty table receives all MongoDB movies with valid mood labels; subsequent runs insert missing movies for the processed release date.
-Use {"full_load":true} as the manual trigger configuration to insert missing movies across all dates.
-For a shared warehouse set MOVIES_PGHOST, MOVIES_PGPORT, MOVIES_PGDATABASE,
-MOVIES_PGUSER and MOVIES_PGPASSWORD, and omit movies-postgres from the startup
-command. The database must exist and the user must be able to create the bronze
-schema and write its movies table.
+Manual options (Trigger DAG with config): `{"release_date":"2026-10-01"}` to process
+another release day, `{"full_load":true}` to insert missing movies across all dates.
+The manual DAG `movies_replay` runs only the movie steps for one release day.
 
 ## Restore the labeled movie dataset
 
-The PostgreSQL 16 archive `movie_data/bronze_movies.dump` contains 12,085 labeled movies, including 4,849 labeled `unknown`. Use it to initialize a fresh warehouse before running the daily movie DAG. The restore creates `bronze.movies`; use a database where this table does not yet exist.
+The PostgreSQL 16 archive `movie_data/bronze_movies.dump` contains 12,085 labeled movies,
+including 4,849 labeled `unknown`. Use it once to initialize a fresh warehouse (the
+restore creates `bronze.movies`). From the repository root (PowerShell):
 
-From the repository root with the Compose environment configured, run:
-
-```sh
-docker compose -f compose.yml -f compose.movies-airflow.yml up -d movies-postgres
-docker compose -f compose.yml -f compose.movies-airflow.yml exec -T movies-postgres sh -ec 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE SCHEMA IF NOT EXISTS bronze" && pg_restore --single-transaction --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < movie_data/bronze_movies.dump
+```
+docker compose up -d warehouse
+docker compose cp movie_data\bronze_movies.dump warehouse:/tmp/bronze_movies.dump
+docker compose exec warehouse psql -U moodflix -d moodflix -c "CREATE SCHEMA IF NOT EXISTS bronze"
+docker compose exec warehouse pg_restore --single-transaction --no-owner --no-privileges -U moodflix -d moodflix /tmp/bronze_movies.dump
 ```
 
-Wait until PostgreSQL is ready to accept connections before running the second command. In SQL, `SELECT count(*) FROM bronze.movies;` should return 12,085 immediately after restoring.
+`SELECT count(*) FROM bronze.movies;` should return 12,085 right after restoring.
+Adult titles are removed later by dbt (see README_star_schema.md).
 
 ## Label the historical cohort in MongoDB
 

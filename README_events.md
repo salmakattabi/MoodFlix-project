@@ -7,7 +7,7 @@ punchline** that pushes the user to close MoodFlix and go out.
 Events are shown for the **user's city** and for the **city we suggest to visit**.
 
 ```
-OpenAgenda (OpenDataSoft export) ──► Airflow ingest_events (daily) ──► bronze.events_raw
+OpenAgenda (OpenDataSoft export) ──► Airflow moodflix_daily, group events ──► bronze.events_raw
                                                                           │ dbt build
                                                                           ▼
                        silver.stg_events  ──►  gold.city_events_upcoming
@@ -22,9 +22,9 @@ OpenAgenda (OpenDataSoft export) ──► Airflow ingest_events (daily) ──�
 
 On 28/11/2026: 19,694 upcoming events in France, 120 in Lyon, 807 in Paris.
 
-## DAG `ingest_events` — every day at 06:30 UTC
+## Task group `events` (DAG `moodflix_daily`, every day at 06:00 UTC, after `cities`)
 
-`create_bronze_table` → `read_cities` → `fetch_events` → `quality_check` → `load_bronze` → `dbt_build`
+`create_bronze_table` → `read_cities` → `fetch_events` → `quality_check` → `load_bronze`, then the DAG's final `dbt build`
 
 * **One export call**: every event in France still running today or starting within the
   next `events_horizon_days` days (Airflow Variable, default 14).

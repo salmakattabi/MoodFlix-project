@@ -1,36 +1,32 @@
 """
-DAG: ingest_weather
+Task group: weather   (part of the DAG moodflix_daily)
 -------------------
 Source  : Open-Meteo forecast API (free, no key, non-commercial use)
 Target  : warehouse.bronze.weather_raw
-Schedule: every day at 06:00 UTC
+Schedule: every day at 06:00 UTC, after the cities group
 
 Steps:
   1. create_bronze_table : create the table if it doesn't exist
   2. read_cities         : take the cities of the latest ingest_cities load
   3. fetch_weather       : ONE API call for all cities (comma-separated lists)
                            -> yesterday + today + 6 days of forecast
-                           Backfill: trigger manually with config {"past_days": 31}
+                           Backfill: trigger moodflix_daily with config {"past_days": 31}
                            to also get the last 31 days (Open-Meteo allows up to 92)
   4. quality_check       : stop the pipeline if the data looks wrong
   5. load_bronze         : 1 row per city per fetch day, raw JSON kept as-is
                            (idempotent: re-running the same day replaces rows)
-  6. dbt_build           : rebuild silver models (weather per day, city mood)
-                           and run all dbt tests
+Then the DAG runs ONE dbt build for all groups (models + tests).
 """
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
 
 import requests
-from airflow.sdk import Variable, dag, get_current_context, task
+from airflow.sdk import Variable, get_current_context, task, task_group
 from airflow.providers.postgres.hooks.postgres import PostgresHook
-from airflow.providers.standard.operators.bash import BashOperator
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 WAREHOUSE_CONN_ID = "warehouse"
-DBT_PROJECT_DIR = "/opt/airflow/dbt"
 
 DAILY_VARIABLES = [
     "weather_code",
@@ -114,16 +110,7 @@ def check_weather(cities: list[dict], results: list[dict],
 # ---------------------------------------------------------------------------
 # DAG
 # ---------------------------------------------------------------------------
-@dag(
-    dag_id="ingest_weather",
-    schedule="0 6 * * *",                 # every day at 06:00 UTC
-    start_date=datetime(2026, 11, 26),
-    catchup=False,
-    max_active_runs=1,
-    default_args={"retries": 2, "retry_delay": timedelta(minutes=2)},  # API outage
-    tags=["moodflix", "bronze", "weather"],
-    doc_md=__doc__,
-)
+@task_group(group_id="weather")
 def ingest_weather():
 
     @task
@@ -153,7 +140,7 @@ def ingest_weather():
             ORDER BY population_rank
         """)
         if not rows:
-            raise ValueError("No cities in bronze.cities_raw: run the DAG ingest_cities first")
+            raise ValueError("No cities in bronze.cities_raw: run the cities group first")
         print(f"{len(rows)} cities read from bronze.cities_raw")
         return [{"insee_code": r[0], "nom": r[1], "lat": r[2], "lon": r[3]} for r in rows]
 
@@ -204,14 +191,4 @@ def ingest_weather():
     created >> cities
     past_days = get_past_days()
     results = fetch_weather(cities, past_days)
-    loaded = load_bronze(quality_check(cities, results, past_days))
-
-    # Final task: refresh the transformed layers with dbt (models + tests)
-    dbt_build = BashOperator(
-        task_id="dbt_build",
-        bash_command=f"dbt build --project-dir {DBT_PROJECT_DIR} --profiles-dir {DBT_PROJECT_DIR}",
-    )
-    loaded >> dbt_build
-
-
-ingest_weather()
+    load_bronze(quality_check(cities, results, past_days))

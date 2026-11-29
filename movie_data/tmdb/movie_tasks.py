@@ -1,15 +1,10 @@
-"""Daily incremental TMDB imports into the existing LyonFlix movies collection."""
-from datetime import timedelta
-
+"""Movie ingestion tasks shared by Airflow entry points."""
 import hashlib
 import json
 import os
 from pathlib import Path
 
-import pendulum
-from airflow.sdk import DAG, get_current_context
-from airflow.providers.standard.operators.python import PythonOperator
-from airflow.timetables.interval import CronDataIntervalTimetable
+from airflow.sdk import get_current_context
 
 
 def batch_path(stage):
@@ -30,7 +25,7 @@ def mongo_client():
                        password=os.environ["MONGO_PASSWORD"], authSource="admin")
 
 
-def fetch_movies():
+def fetch_movies(default_day=None):
     from datetime import date
 
     from tmdb_movies import discover_window, normalize
@@ -38,7 +33,7 @@ def fetch_movies():
 
     context = get_current_context()
     # Manual triggers may replay one specific release day.
-    requested = (context["dag_run"].conf or {}).get("release_date")
+    requested = (context["dag_run"].conf or {}).get("release_date") or default_day
     day = date.fromisoformat(requested) if requested else context["data_interval_start"].date()
     api = Client(load_token())
     candidates = discover_window(api, day, day)
@@ -108,6 +103,10 @@ def load_movies_to_postgres(batch):
                     genres jsonb, overview text, source_document jsonb NOT NULL
                 )
             """)
+            cur.execute("""
+                ALTER TABLE bronze.movies ADD COLUMN IF NOT EXISTS movie_mood_code text
+                GENERATED ALWAYS AS (upper(source_document->>'mood')) STORED
+            """)
             cur.execute("SELECT EXISTS (SELECT 1 FROM bronze.movies)")
             empty_table = not cur.fetchone()[0]
             full_load = (get_current_context()["dag_run"].conf or {}).get("full_load") is True
@@ -131,22 +130,3 @@ def load_movies_to_postgres(batch):
 
             execute_values(cur, sql, rows(), page_size=500)
     return {"mode": "full" if full_load else "daily", "release_date": batch["release_date"]}
-
-
-# Replay daily releases after the historical export ends.
-with DAG(
-    dag_id="lyonflix_movies",
-    start_date=pendulum.datetime(2026, 10, 1, tz="UTC"),
-    schedule=CronDataIntervalTimetable("0 0 * * *", timezone="UTC"),
-    catchup=True,
-    max_active_runs=1,
-    default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
-) as dag:
-
-    fetch = PythonOperator(task_id="fetch_movies", python_callable=fetch_movies)
-    label = PythonOperator(task_id="label_movies", python_callable=label_batch)
-    store = PythonOperator(task_id="update_movies", python_callable=store_movies,
-                           op_kwargs={"batch": fetch.output})
-    load = PythonOperator(task_id="load_movies_to_postgres", python_callable=load_movies_to_postgres,
-                          op_kwargs={"batch": store.output})
-    fetch >> label >> store >> load

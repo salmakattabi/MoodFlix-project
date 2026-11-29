@@ -3,7 +3,7 @@
 __pycache__/
 .DS_Store
 
-# ---- Weather & cities pipeline ----
+# ---- Airflow / dbt local files ----
 logs/
 dbt/target/
 dbt/dbt_packages/
