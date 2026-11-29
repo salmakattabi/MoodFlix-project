@@ -232,23 +232,6 @@ and writes nothing (the fact table holds the simulated request history).
 * 17 % of the movie catalogue was pornographic; the LLM pass raised recommendable movies
   from 7,171 to 9,057.
 
-## 📸 Screenshots
-
-| Daily DAG `moodflix_daily` (5 task groups, then dbt build) | Demo web app |
-|---|---|
-| ![moodflix_daily](docs/screenshots/airflow_moodflix_daily.png) | ![demo](docs/screenshots/demo.png) |
-
-## 📚 Documentation
-
-| Part | README |
-|---|---|
-| Weather & cities pipeline | [README_weather.md](README_weather.md) |
-| Events pipeline (and punchlines) | [README_events.md](README_events.md) |
-| Star schema, movie cleaning, LLM labels, simulation | [README_star_schema.md](README_star_schema.md) |
-| Movie pipeline (TMDB, MongoDB, daily movies, labeling) | [README_movies.md](README_movies.md) |
-| Analytical queries and results | [analysis/RESULTS.md](analysis/RESULTS.md) |
-| Model documentation | `dbt/models/**/schema.yml` |
-
 ## 🛠️ Tech stack
 
 🐍 Python · 🌬️ Apache Airflow 3 · 🧱 dbt · 🐘 PostgreSQL 16 · 🍃 MongoDB · 🐳 Docker · ⚡ FastAPI ·
