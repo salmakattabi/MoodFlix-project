@@ -93,6 +93,8 @@ flowchart LR
 * Manual DAGs: `label_movies_llm` (second labeling pass) and `movies_replay`
   (movies of one past release day).
 
+Details of each pipeline: [weather & cities](README_weather.md) · [events](README_events.md) · [movies](README_movies.md) · [star schema](README_star_schema.md).
+
 ### Star schema (gold)
 
 ```mermaid
@@ -154,11 +156,11 @@ flowchart LR
 
 | Source | What | Access | Refresh |
 |---|---|---|---|
-| [API Géo](https://geo.api.gouv.fr) | 300 largest communes: INSEE code, region, population, coordinates | open, no key | monthly |
-| [Open-Meteo](https://open-meteo.com) | daily weather code, temperature, rain, sunshine, wind (yesterday + 7 days) | open, no key | daily |
+| [API Géo](https://geo.api.gouv.fr) | 300 largest communes: INSEE code, region, population, coordinates | open, no key | daily |
+| [Open-Meteo](https://open-meteo.com) | daily weather (temperature, rain, sunshine, wind) + hourly weather code (yesterday + 7 days) | open, no key | daily |
 | [OpenAgenda](https://public.opendatasoft.com/explore/dataset/evenements-publics-openagenda/) | public events of the next 14 days | open, no key | daily |
-| [TMDB](https://www.themoviedb.org) | 12,085 US/UK movies 2010–2026 (via MongoDB) + official daily list of adult titles | token / open export | daily |
-| DeepSeek (LLM) | mood labels of movies | API key | manual |
+| [TMDB](https://www.themoviedb.org) | US/UK movies 2010–2026 (via MongoDB) + official daily list of adult titles | token / open export | daily |
+| DeepSeek (LLM) | mood labels of movies | API key | daily + manual |
 
 ## 🚀 How to run
 
@@ -224,13 +226,12 @@ and writes nothing (the fact table holds the simulated request history).
 ## 📊 Results
 
 7 analytical questions on real data: [analysis/RESULTS.md](analysis/RESULTS.md)
-(queries: [analysis/queries.sql](analysis/queries.sql)). Highlights on 28/11/2026:
+(queries: [analysis/queries.sql](analysis/queries.sql)). Highlights on 29/11/2026:
 
-* 9 cities out of 10 were JOYFUL; only Brittany and Normandy stayed melancholic.
+* On a grey day, 2 cities out of 3 were MELANCHOLIC; only Provence and Brittany stayed fully JOYFUL.
 * Over 30 days, Perpignan was the happiest large city (77 % joyful days), Dijon the gloomiest.
-* For a sunny week, go to Provence: Draguignan and Marseille combine 7 sunny days and 50+ events.
-* 17 % of the movie catalogue was pornographic; the LLM pass raised recommendable movies
-  from 7,171 to 9,057.
+* For a sunny week, go to Provence: Draguignan and Marseille combine 7 sunny days and the most events.
+* 17 % of the movie catalogue was pornographic; the LLM pass gave a mood to 2,954 more movies.
 
 ## 🛠️ Tech stack
 
