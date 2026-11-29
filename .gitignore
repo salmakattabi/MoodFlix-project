@@ -3,7 +3,7 @@
 __pycache__/
 .DS_Store
 
-# ---- Airflow / dbt local files ----
+# Airflow / dbt local files
 logs/
 dbt/target/
 dbt/dbt_packages/
