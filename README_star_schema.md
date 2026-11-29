@@ -1,4 +1,4 @@
-# Gold layer: star schema
+# Gold layer : star schema
 
 One fact table (`fact_recommendation`) and five dimensions (see the star schema diagram).
 This page documents the fact table, the simulation, the movie dimension and how the
