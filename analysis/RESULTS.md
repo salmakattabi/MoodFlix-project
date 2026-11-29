@@ -10,7 +10,7 @@ keeps the spirit of a Project 1 question (in brackets).
 Run them:
 
 ```
-$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()   # Windows: keep accents
+$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()  
 Get-Content analysis\queries.sql | docker compose exec -T warehouse psql -P pager=off -U moodflix -d moodflix
 ```
 
