@@ -150,7 +150,6 @@ def recommend(choice: Choice):
             raise HTTPException(422, "We could not read a mood in that. Tell us a bit more?")
 
     with connect() as db, db.cursor() as cur:
-        # 1. the user's city and its mood today (latest weather day not in the future)
         cur.execute("""
             select w.insee_code, w.city_name, w.weather_date, w.city_mood_code, w.weather_group
             from silver.city_mood_daily w
@@ -161,14 +160,12 @@ def recommend(choice: Choice):
             raise HTTPException(404, "No weather data for this city yet.")
         home_code, home_name, day, city_mood, weather_group = context
 
-        # 2. target mood
         base = city_mood if choice.mode in ("MATCH_CITY", "OPPOSITE_CITY") else user_mood
         target = base
         if choice.mode in ("OPPOSITE_CITY", "CHANGE_USER_MOOD"):
             cur.execute("select opposite_mood_code from gold.dim_mood where mood_code = %s", (base,))
             target = cur.fetchone()[0]
 
-        # 3. movies: same ranking rule as gold.fact_recommendation (live random here)
         cur.execute("""
             with quality as (
                 select movie_key, title, release_year, genres, mood_source,
@@ -183,7 +180,6 @@ def recommend(choice: Choice):
             (target, MOVIES_PER_REQUEST))
         movies = [dict(title=t, year=y, genres=g, source=s) for t, y, g, s in cur.fetchall()]
 
-        # 4. a city to visit: target mood today, else a JOYFUL city
         cur.execute("""
             select c.insee_code, c.city_name, c.region_name, w.city_mood_code
             from silver.city_mood_daily w
@@ -195,7 +191,6 @@ def recommend(choice: Choice):
         city = cur.fetchone()
         city_weather = weather_rows(cur, city[0], day, day) if city else []
 
-        # 5. upcoming events of both cities (punchline included)
         events = []
         for role, code, name in (("current", home_code, home_name),
                                  ("destination", city[0] if city else None, city[1] if city else None)):
