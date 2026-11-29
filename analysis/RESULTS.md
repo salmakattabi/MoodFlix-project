@@ -5,6 +5,7 @@ warehouse (300 cities, 30 days of weather history, 10,012 movies, 4,799 upcoming
 
 The business questions were **rewritten for Project 2**: the scope moved from Lyon only
 to the **300 largest cities of metropolitan France**, and events were added.
+Q1, Q2, Q4 and Q6 are the Project 1 questions, adapted from Lyon to 300 cities; Q3, Q5 and Q7 are new.
 
 Run them:
 
