@@ -1,10 +1,10 @@
 -- =====================================================================
 --  MoodFlix — analytical queries (Project 2)
---  Scope changed since Project 1: Lyon only -> 300 largest cities of
---  metropolitan France, + events. Q1–Q6 use REAL data only. Q7 analyses the
---  recommendation logic (real weather, cities, movies) over SIMULATED requests;
+--  Project 1 covered Lyon only. Project 2 now includes the 300 largest
+--  cities in metropolitan France and their upcoming events.
+--  recommendation logic (real weather, cities, movies) over simulated requests;
 --  simulated user behaviour (clicks, ratings) is deliberately NOT analysed.
---  Run:  docker compose exec -T warehouse psql -P pager=off -U moodflix -d moodflix < analysis/queries.sql
+--  Run (PowerShell): Get-Content analysis\queries.sql | docker compose exec -T warehouse psql -P pager=off -U moodflix -d moodflix
 -- =====================================================================
 
 \echo
