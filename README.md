@@ -16,7 +16,7 @@ cities of metropolitan France** from real weather, and recommends **movies**, **
 |---|---|
 | Lyon only | **300 largest cities** of metropolitan France (API Géo, > 27,500 inhabitants) |
 | Weather, events, public transport, movies | Weather, events, movies, cities; **transport dropped** (no open real-time source for 300 cities) |
-| Planned star schema `FACT_CITY_MOOD` + `DIM_TRANSPORT`… | Built star schema `fact_recommendation` + 5 dimensions |
+| Planned star schema FACT_CITY_MOOD + DIM_TRANSPORT… | Built star schema `fact_recommendation` + 5 dimensions |
 | 5 questions about Lyon | **7 questions** about French cities ([results](analysis/RESULTS.md)) |
 | — | Adult titles removed from the movie catalogue (official TMDB list + keywords) |
 | — | Second movie-labeling pass with an LLM (92.3 % agreement on validation) |
