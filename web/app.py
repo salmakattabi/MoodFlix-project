@@ -110,6 +110,36 @@ def nearest(lat: float, lon: float):
         return {"insee_code": code, "city_name": name, "distance_km": float(km)}
 
 
+WEATHER_COLUMNS = ("date", "weather_group", "temp_max_c", "temp_min_c", "precipitation_mm",
+                   "sunshine_hours", "wind_max_kmh", "city_mood")
+WEATHER_SQL = """
+    select weather_date, weather_group, temp_max_c, temp_min_c, precipitation_mm,
+           sunshine_hours, wind_max_kmh, city_mood_code
+    from silver.city_mood_daily
+    where insee_code = %s and weather_date between %s and %s
+    order by weather_date"""
+
+
+def weather_rows(cur, code, first_day, last_day):
+    cur.execute(WEATHER_SQL, (code, first_day, last_day))
+    return [dict(zip(WEATHER_COLUMNS, [str(row[0])] + [
+        float(v) if v is not None and not isinstance(v, str) else v for v in row[1:]]))
+        for row in cur.fetchall()]
+
+
+@app.get("/weather")
+def weather(city: str):
+    """Weather and mood of the city today and the next 3 days (so the user can
+    decide to go WITH the city mood or AGAINST it)."""
+    with connect() as db, db.cursor() as cur:
+        cur.execute("select current_date, current_date + 3")
+        today, last = cur.fetchone()
+        days = weather_rows(cur, city, today, last)
+        if not days:
+            raise HTTPException(404, "No weather data for this city yet.")
+        return days
+
+
 @app.post("/recommend")
 def recommend(choice: Choice):
     user_mood = "UNKNOWN"
@@ -162,6 +192,7 @@ def recommend(choice: Choice):
             order by (w.city_mood_code = %s) desc, random() limit 1""",
             (day, home_code, target, target))
         city = cur.fetchone()
+        city_weather = weather_rows(cur, city[0], day, day) if city else []
 
         # 5. upcoming events of both cities (punchline included)
         events = []
@@ -180,6 +211,7 @@ def recommend(choice: Choice):
         "day": day.isoformat(), "home_city": home_name, "city_mood": city_mood,
         "weather_group": weather_group, "user_mood": user_mood, "target": target,
         "movies": movies,
-        "city": None if not city else dict(name=city[1], region=city[2], mood=city[3]),
+        "city": None if not city else dict(name=city[1], region=city[2], mood=city[3],
+                                           weather=city_weather[0] if city_weather else None),
         "events": events,
     }
