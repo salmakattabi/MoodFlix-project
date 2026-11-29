@@ -129,15 +129,16 @@ def weather_rows(cur, code, first_day, last_day):
 
 @app.get("/weather")
 def weather(city: str):
-    """Weather and mood of the city today and the next 3 days (so the user can
-    decide to go WITH the city mood or AGAINST it)."""
+    """Today's weather and mood of the city (the page uses it as its background theme,
+    and the user decides to go WITH the city mood or AGAINST it)."""
     with connect() as db, db.cursor() as cur:
-        cur.execute("select current_date, current_date + 3")
-        today, last = cur.fetchone()
-        days = weather_rows(cur, city, today, last)
+        cur.execute("select max(weather_date) from silver.city_mood_daily "
+                    "where insee_code = %s and weather_date <= current_date", (city,))
+        day = cur.fetchone()[0]
+        days = weather_rows(cur, city, day, day) if day else []
         if not days:
             raise HTTPException(404, "No weather data for this city yet.")
-        return days
+        return days[0]
 
 
 @app.post("/recommend")
