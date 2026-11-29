@@ -36,6 +36,9 @@ DAILY_VARIABLES = [
     "sunshine_duration",      # in SECONDS (converted to hours in silver)
     "wind_speed_10m_max",
 ]
+HOURLY_VARIABLES = [
+    "weather_code",           # hourly sky -> silver takes the most frequent one of the day
+]                             # (the DAILY weather_code is the worst hour of the day)
 DEFAULT_PAST_DAYS = 1         # yesterday (observed values, more reliable)
 MAX_PAST_DAYS = 92            # Open-Meteo limit
 FORECAST_DAYS = 7             # today + 6 days (for "city to visit")
@@ -54,6 +57,7 @@ def build_params(cities: list[dict], past_days: int = DEFAULT_PAST_DAYS) -> dict
         "latitude": ",".join(f"{c['lat']:.4f}" for c in cities),
         "longitude": ",".join(f"{c['lon']:.4f}" for c in cities),
         "daily": ",".join(DAILY_VARIABLES),
+        "hourly": ",".join(HOURLY_VARIABLES),
         "timezone": "Europe/Paris",
         "past_days": past_days,
         "forecast_days": FORECAST_DAYS,
@@ -102,6 +106,18 @@ def check_weather(cities: list[dict], results: list[dict],
                 errors.append(f"{name} {day}: wind out of [0, 250] km/h")
             if daily["weather_code"][i] not in VALID_WEATHER_CODES:
                 errors.append(f"{name} {day}: unknown weather_code {daily['weather_code'][i]}")
+
+        hourly = res.get("hourly", {})
+        # 24 values per day (+/- 1 on daylight-saving days, local time)
+        if abs(len(hourly.get("time", [])) - expected_days * 24) > 2:
+            errors.append(f"{name}: expected {expected_days * 24} hours, got {len(hourly.get('time', []))}")
+            continue
+        for var in HOURLY_VARIABLES:
+            values = hourly.get(var) or []
+            if len(values) != len(hourly["time"]) or any(v is None for v in values):
+                errors.append(f"{name}: hourly {var} missing, incomplete or null")
+            elif var == "weather_code" and not set(values) <= VALID_WEATHER_CODES:
+                errors.append(f"{name}: unknown hourly weather_code {sorted(set(values) - VALID_WEATHER_CODES)}")
 
     if errors:
         raise ValueError(f"Quality check failed ({len(errors)} errors):\n- " + "\n- ".join(errors[:20]))

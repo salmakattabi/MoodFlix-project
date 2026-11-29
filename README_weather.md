@@ -60,7 +60,8 @@ The cities and weather steps are two task groups of the daily DAG (files
 ### group `weather` — after `cities`
 `create_bronze_table` → `read_cities` → `get_past_days` → `fetch_weather` → `quality_check` → `load_bronze`
 
-* Requests yesterday + today + 6 days of forecast (8 days) for every city.
+* Requests yesterday + today + 6 days of forecast (8 days) for every city: daily values
+  + the hourly weather code (to know the sky of most of the day).
 * Quality checks: one answer per city, 8 days per city, no null value,
   −40 °C ≤ min ≤ max ≤ 50 °C, precipitation ≥ 0, sunshine in [0, 86 400] s,
   wind in [0, 250] km/h, known WMO code, returned grid point close to the city.
@@ -116,7 +117,10 @@ Movie labels from the movie pipeline are lowercase (`joyful`, …); compare with
   loading; the filter now keeps 2-character department codes only.
 * **WMO daily code describes the worst hour of the day**: e.g. Paris 27/11 code 3
   (overcast) with 7.1 h of sunshine, 02/12 code 61 (rain) with 0 mm. The mood therefore
-  combines code, precipitation, sunshine and wind instead of the code alone.
+  combines code, precipitation, sunshine and wind instead of the code alone, and since
+  29/11 the pipeline also loads the **hourly** codes: `weather_group` (shown in the app)
+  is now the most frequent sky of the daytime hours 08:00–19:59, while the daily
+  "worst hour" code is kept as `worst_weather_group` to detect storms.
 * **The same day is forecast several times** (one per daily fetch): silver keeps the
   latest fetch.
 * **Concurrent runs** both executed `CREATE SCHEMA IF NOT EXISTS` and one failed

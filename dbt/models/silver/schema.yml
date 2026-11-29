@@ -19,6 +19,13 @@ models:
         description: "insee_code + date, e.g. 75056_20261128."
         data_tests: [unique, not_null]
       - name: weather_group
+        description: "Sky of MOST of the day: most frequent group among the hourly codes 08:00-19:59 (daily code if no hourly data)."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['clear', 'cloudy', 'fog', 'drizzle', 'rain', 'snow', 'storm']
+      - name: worst_weather_group
+        description: "Group of the daily WMO code = the WORST hour of the day (used to detect storms)."
         data_tests:
           - accepted_values:
               arguments:
