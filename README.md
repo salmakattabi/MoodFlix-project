@@ -24,7 +24,7 @@ cities of metropolitan France** from real weather, and recommends **movies**, **
 | Separate scripts per teammate | **One daily Airflow DAG** (5 task groups + dbt) and **one** `docker compose` for everything |
 | — | **Demo web app**: locates you, shows today's weather as an animated background, recommends |
 
-## The app, in 4 options
+## The app in 4 options
 
 | Option | The movies we recommend have… |
 |---|---|
