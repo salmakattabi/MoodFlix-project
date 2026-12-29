@@ -141,6 +141,20 @@ services:
       - "127.0.0.1:8090:8090"
     restart: unless-stopped
 
+  streamlit:
+    build: ./streamlit_app
+    image: moodflix-streamlit
+    depends_on:
+      warehouse:
+        condition: service_healthy
+    environment:
+      <<: *warehouse-env
+    volumes:
+      - ./streamlit_app:/app:ro
+    ports:
+      - "127.0.0.1:8501:8501"
+    restart: unless-stopped
+
 volumes:
   warehouse-data:
   airflow-db-data:
