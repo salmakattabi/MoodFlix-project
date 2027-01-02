@@ -3,14 +3,14 @@
 Read-only: it queries the gold / silver tables built by dbt and never writes to them.
 Location: the browser gives the user's position and we take the nearest of our cities;
 the user can also pick the city in the list.
-The 4 options are the same as in the warehouse (silver.sim_requests):
-  MATCH_CITY        target = mood of the user's city today (real weather)
-  OPPOSITE_CITY     target = opposite of the city mood
-  KEEP_USER_MOOD    target = mood the user describes (classified by the LLM)
-  CHANGE_USER_MOOD  target = opposite of the mood the user describes
-Movies: recommendable movies (adult titles removed) of the target mood, the 300 best of
-that mood by Bayesian TMDB rating, shuffled a little (same rule as fact_recommendation).
-City to visit: another city whose mood today is the target mood (else a JOYFUL city).
+The user makes TWO choices:
+  1. City mood: MATCH (same mood as my city today) or FIGHT (the opposite)
+     -> decides the CITY TO VISIT: another city whose mood today is that mood
+        (else a JOYFUL city), with its events.
+  2. My mood (typed, classified by the LLM): KEEP it or CHANGE it (the opposite)
+     -> decides the MOVIES: recommendable movies (adult titles removed) of that mood,
+        the 300 best by Bayesian TMDB rating, shuffled a little
+        (same rule as fact_recommendation).
 Events: upcoming events of both cities, with their sarcastic punchline.
 """
 import html
@@ -29,11 +29,13 @@ MOOD_LABELS = {"JOYFUL": "Joyful", "CALM": "Calm", "TENSE": "Tense",
                "MELANCHOLIC": "Melancholic", "UNKNOWN": "Unknown"}
 SKY_ICONS = {"clear": "☀️", "cloudy": "☁️", "fog": "🌫️", "drizzle": "🌦️",
              "rain": "🌧️", "snow": "❄️", "storm": "⛈️"}
-OPTIONS = {
-    "MATCH_CITY": ("Match my city", "Same mood as your city's weather today"),
-    "OPPOSITE_CITY": ("Fight my city", "The opposite of your city's mood"),
-    "KEEP_USER_MOOD": ("Keep my mood", "Tell us how you feel, we match it"),
-    "CHANGE_USER_MOOD": ("Change my mood", "Tell us how you feel, we flip it"),
+CITY_CHOICES = {
+    "MATCH": ("Match my city", "Visit a city with the same mood as yours today"),
+    "FIGHT": ("Fight my city", "Visit a city with the opposite mood"),
+}
+MOOD_CHOICES = {
+    "KEEP": ("Keep my mood", "Movies that match how you feel"),
+    "CHANGE": ("Change my mood", "Movies that flip how you feel"),
 }
 
 MOOD_PROMPT = """You read a short message (any language) where a person says how they feel.
@@ -353,40 +355,41 @@ st.markdown(
     f'{esc(weather_line(weather))} · <b>City mood: {MOOD_LABELS[weather["mood"]]}</b></div>',
     unsafe_allow_html=True)
 
-# 3. the 4 options
-mode = st.radio("Choose an option", list(OPTIONS), horizontal=True,
-                format_func=lambda m: OPTIONS[m][0], captions=[o[1] for o in OPTIONS.values()])
-feeling = ""
-if mode in ("KEEP_USER_MOOD", "CHANGE_USER_MOOD"):
-    feeling = st.text_area("How do you feel right now?", max_chars=500,
-                           placeholder="For example: exam tomorrow, I keep checking my notes and can't sleep.",
-                           help="Your message is sent to the configured AI service to detect a mood.")
+# 3. the two choices
+col_city, col_mood = st.columns(2)
+with col_city:
+    city_choice = st.radio("Your city's mood → city to visit", list(CITY_CHOICES),
+                           format_func=lambda c: CITY_CHOICES[c][0],
+                           captions=[c[1] for c in CITY_CHOICES.values()])
+with col_mood:
+    mood_choice = st.radio("Your mood → movies", list(MOOD_CHOICES),
+                           format_func=lambda c: MOOD_CHOICES[c][0],
+                           captions=[c[1] for c in MOOD_CHOICES.values()])
+feeling = st.text_area("How do you feel right now?", max_chars=500,
+                       placeholder="For example: exam tomorrow, I keep checking my notes and can't sleep.",
+                       help="Your message is sent to the configured AI service to detect a mood.")
 
 if not st.button("Get recommendations", type="primary"):
     st.stop()
 
-# 4. target mood
-user_mood = None
-if mode in ("KEEP_USER_MOOD", "CHANGE_USER_MOOD"):
-    if not feeling.strip():
-        st.warning("Tell us how you feel first.")
-        st.stop()
-    with st.spinner("Reading your mood…"):
-        user_mood, problem = classify_mood(feeling)
-    if problem:
-        st.warning(problem)
-        st.stop()
-base = weather["mood"] if mode in ("MATCH_CITY", "OPPOSITE_CITY") else user_mood
-target = opposite(base) if mode in ("OPPOSITE_CITY", "CHANGE_USER_MOOD") else base
+# 4. the two target moods
+if not feeling.strip():
+    st.warning("Tell us how you feel first.")
+    st.stop()
+with st.spinner("Reading your mood…"):
+    user_mood, problem = classify_mood(feeling)
+if problem:
+    st.warning(problem)
+    st.stop()
+movie_target = user_mood if mood_choice == "KEEP" else opposite(user_mood)
+city_target = weather["mood"] if city_choice == "MATCH" else opposite(weather["mood"])
 
-st.subheader(f"Target mood · {MOOD_LABELS[target]}")
-detail = f"{city_names[home]} on {weather['day']}: {weather['sky']} → city mood {MOOD_LABELS[weather['mood']]}"
-if user_mood:
-    detail += f" · your mood {MOOD_LABELS[user_mood]}"
-st.caption(detail)
+st.caption(f"{city_names[home]} on {weather['day']}: {weather['sky']} → city mood "
+           f"{MOOD_LABELS[weather['mood']]} · your mood {MOOD_LABELS[user_mood]}")
 
-# 5. movies
-movies = recommend_movies(target)
+# 5. movies (from the user's mood)
+st.subheader(f"Movies · {MOOD_LABELS[movie_target]}")
+movies = recommend_movies(movie_target)
 if not movies:
     st.info("No matching movies were found.")
 for title, year, genres in movies:
@@ -394,12 +397,13 @@ for title, year, genres in movies:
                 f'<small>{esc(" · ".join(str(x) for x in (year, genres) if x))}</small></div>',
                 unsafe_allow_html=True)
 
-# 6. a city to visit
-city = recommend_city(weather["day"], home, target)
+# 6. a city to visit (from the city's mood)
+st.subheader(f"City to visit · {MOOD_LABELS[city_target]}")
+city = recommend_city(weather["day"], home, city_target)
 if city:
     city_weather = today_weather(city[0])
     extra = f" · {SKY_ICONS.get(city_weather['sky'], '')} {weather_line(city_weather)}" if city_weather else ""
-    st.markdown(f'<div class="card">🧳 City to visit: <b>{esc(city[1])}</b><br>'
+    st.markdown(f'<div class="card">🧳 <b>{esc(city[1])}</b><br>'
                 f'<small>{esc(city[2])} · mood today {MOOD_LABELS[city[3]]}{esc(extra)}</small></div>',
                 unsafe_allow_html=True)
 
